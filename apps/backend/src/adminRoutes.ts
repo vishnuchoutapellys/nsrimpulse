@@ -115,7 +115,8 @@ export function createAdminRouter(prisma: PrismaClient, notifications: Notificat
     const parsed = superAdminLoginSchema.safeParse(req.body);
     if (!parsed.success) return validationError(res, parsed.error.issues);
     try {
-      const user = await prisma.user.findUnique({ where: { adminId: parsed.data.adminId }, include: { roles: true } });
+      const normalizedAdminId = parsed.data.adminId.toUpperCase();
+      const user = await prisma.user.findUnique({ where: { adminId: normalizedAdminId }, include: { roles: true } });
       const isSuperAdmin = user?.roles.some((role) => role.role === 'SUPER_ADMIN') ?? false;
       const passwordMatches = user ? await bcrypt.compare(parsed.data.password, user.passwordHash) : false;
       if (!user || !user.adminId || !user.isActive || !isSuperAdmin || !passwordMatches) return res.status(401).json({ success: false, error: { code: 'INVALID_CREDENTIALS', message: 'Admin ID or password is incorrect' } });
@@ -176,7 +177,8 @@ export function createAdminRouter(prisma: PrismaClient, notifications: Notificat
     const parsed = loginSchema.safeParse(req.body);
     if (!parsed.success) return validationError(res, parsed.error.issues);
     try {
-      const user = await prisma.user.findUnique({ where: { adminId: parsed.data.adminId }, include: { roles: true, adminScopes: true } });
+      const normalizedAdminId = parsed.data.adminId.toUpperCase();
+      const user = await prisma.user.findUnique({ where: { adminId: normalizedAdminId }, include: { roles: true, adminScopes: true } });
       const isCollegeAdmin = user?.roles.some((role) => role.role === 'COLLEGE_ADMIN') ?? false;
       const passwordMatches = user ? await bcrypt.compare(parsed.data.password, user.passwordHash) : false;
       if (!user || !user.adminId || !isCollegeAdmin || !passwordMatches) return res.status(401).json({ success: false, error: { code: 'INVALID_CREDENTIALS', message: 'Admin ID or password is incorrect' } });
@@ -875,7 +877,8 @@ export function createSuperAdminRouter(prisma: PrismaClient) {
     const parsed = superAdminLoginSchema.safeParse(req.body);
     if (!parsed.success) return validationError(res, parsed.error.issues);
     try {
-      const user = await prisma.user.findUnique({ where: { adminId: parsed.data.adminId }, include: { roles: true } });
+      const normalizedAdminId = parsed.data.adminId.toUpperCase();
+      const user = await prisma.user.findUnique({ where: { adminId: normalizedAdminId }, include: { roles: true } });
       const isSuperAdmin = user?.roles.some((role) => role.role === 'SUPER_ADMIN') ?? false;
       const passwordMatches = user ? await bcrypt.compare(parsed.data.password, user.passwordHash) : false;
       if (!user || !user.adminId || !user.isActive || !isSuperAdmin || !passwordMatches) return res.status(401).json({ success: false, error: { code: 'INVALID_CREDENTIALS', message: 'Admin ID or password is incorrect' } });
