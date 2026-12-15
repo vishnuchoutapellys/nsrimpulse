@@ -64,10 +64,10 @@ describe('API loading tracker', () => {
     expect(getApiLoadingMessage('/api/v1/admin/auth/login', { method: 'POST' })).toBe('Signing in to College Admin');
     expect(getApiLoadingMessage('/api/v1/super-admin/auth/login', { method: 'POST' })).toBe('Signing in to Super Admin');
     expect(getApiLoadingMessage('/api/v1/payments/student', { method: 'POST' })).toBe('Recording your payment securely');
-    expect(getApiLoadingMessage('/api/v1/students/NSRHYD-001/payments')).toBe('Loading your payment history');
-    expect(getApiLoadingMessage('/api/v1/admin/students/NSRHYD-001/fee-plan', { method: 'POST' })).toBe('Saving the student fee plan');
-    expect(getApiLoadingMessage('/api/v1/admin/students/NSRHYD-001')).toBe('Loading the student record');
+    expect(getApiLoadingMessage('/api/v1/students/5540463/payments')).toBe('Loading your payment history');
+    expect(getApiLoadingMessage('/api/v1/admin/students/5540463/fee-plan', { method: 'POST' })).toBe('Saving the student fee plan');
+    expect(getApiLoadingMessage('/api/v1/admin/students/5540463')).toBe('Loading the student record');
     expect(getApiLoadingMessage('/api/v1/admin/students', { method: 'POST' })).toBe('Creating the student account');
-    expect(getApiLoadingMessage('/api/v1/admin/students/NSRHYD-001/offline-payments', { method: 'POST' })).toBe('Recording the offline payment');
+    expect(getApiLoadingMessage('/api/v1/admin/students/5540463/offline-payments', { method: 'POST' })).toBe('Recording the offline payment');
   });
 });

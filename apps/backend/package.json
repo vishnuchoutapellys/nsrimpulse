@@ -10,6 +10,9 @@
     "prisma:migrate": "dotenv -e ../../.env -- prisma migrate dev",
     "prisma:deploy": "dotenv -e ../../.env -- prisma migrate deploy",
     "prisma:seed": "dotenv -e ../../.env -- prisma db seed",
+    "scholar-numbers:dry-run": "dotenv -e ../../.env -- tsx prisma/migrateScholarNumbers.ts",
+    "scholar-numbers:apply": "dotenv -e ../../.env -- tsx prisma/migrateScholarNumbers.ts --apply",
+    "students:reset-scholar-numbers": "dotenv -e ../../.env -- tsx prisma/resetStudentsAndScholarNumbers.ts",
     "admin:bootstrap": "dotenv -e ../../.env -- tsx prisma/bootstrapSuperAdmin.ts",
     "postinstall": "prisma generate --schema=prisma/schema.prisma"
   },

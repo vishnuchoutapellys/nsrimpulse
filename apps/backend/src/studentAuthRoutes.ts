@@ -5,12 +5,12 @@ import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import type { NotificationService } from './notifications.js';
-import { issueStudentAccessToken, studentIdPattern } from './studentAuth.js';
+import { issueStudentAccessToken, studentIdSchema } from './studentAuth.js';
 
 export const studentPasswordSchema = z.string().min(8).max(128).regex(/[A-Z]/, 'Password must include an uppercase letter').regex(/[a-z]/, 'Password must include a lowercase letter').regex(/\d/, 'Password must include a number').regex(/[^A-Za-z0-9]/, 'Password must include a special character');
-const loginSchema = z.object({ studentId: z.string().trim().regex(studentIdPattern), password: z.string().min(6).max(128) });
+const loginSchema = z.object({ studentId: studentIdSchema, password: z.string().min(6).max(128) });
 const changePasswordSchema = z.object({ changeToken: z.string().min(1), currentPassword: z.string().min(6).max(128), newPassword: studentPasswordSchema });
-const forgotPasswordSchema = z.object({ studentId: z.string().trim().regex(studentIdPattern) });
+const forgotPasswordSchema = z.object({ studentId: studentIdSchema });
 export const verifyOtpSchema = z.object({
   challengeId: z.string().min(1),
   otp: z.string().trim().regex(/^\d{6}$/)
@@ -190,7 +190,7 @@ export function createStudentAuthRouter(prisma: PrismaClient, notifications: Not
 
 function verifyChangeToken(token: string, secret: string): ChangeClaims | null {
   try {
-    const parsed = z.object({ purpose: z.literal('STUDENT_PASSWORD_CHANGE'), accountId: z.string(), studentUid: z.string().regex(studentIdPattern) }).safeParse(jwt.verify(token, secret));
+    const parsed = z.object({ purpose: z.literal('STUDENT_PASSWORD_CHANGE'), accountId: z.string(), studentUid: studentIdSchema }).safeParse(jwt.verify(token, secret));
     if (!parsed.success) return null;
     const { purpose, accountId, studentUid } = parsed.data;
     if (purpose !== 'STUDENT_PASSWORD_CHANGE' || !accountId || !studentUid) return null;

@@ -10,6 +10,8 @@ The `20261113130000_pocket_money_withdrawals_and_fee_breakdown` migration adds t
 
 The `20261113180000_custom_college_location` migration allows Super Admin to enter a college location directly without requiring a preconfigured State/Location dropdown. Existing state-linked locations are unchanged; newly entered locations may have no state assigned.
 
+The `20261215150000_scholar_number_allocation` migration adds a persistent Scholar Number sequence and allocation ledger. Student IDs remain in `Student.studentUid` for API compatibility, but new values are seven-digit numeric Scholar Numbers starting at `5540463`; allocation rows are retained when students are deleted so numbers cannot be reused. Apply the schema migration first, run `npm --workspace apps/backend run scholar-numbers:dry-run`, review its summary, and only then run `npm --workspace apps/backend run scholar-numbers:apply` to migrate existing records.
+
 ## Local PostgreSQL connection errors
 
 The local API reads `DATABASE_URL` from the repository-root `.env`. If login reports that the PostgreSQL credentials are invalid, update the URL with the actual password configured for the local `postgres` role; the application cannot reset or infer that password. URL-encode special characters in the password, then restart the backend. Confirm PostgreSQL is running and that the URL points to the intended host, port, and database before retrying admin login.

@@ -1,5 +1,7 @@
 import nodemailer from 'nodemailer';
 
+const SMTP_DELIVERY_TIMEOUT_MS = 10_000;
+
 export type NotificationService = {
   sendEmail(to: string, subject: string, text: string): Promise<void>;
   sendSms(to: string, message: string): Promise<void>;
@@ -21,7 +23,10 @@ export function createNotificationService(): NotificationService {
       port: smtpPort,
       secure: smtpPort === 465,
       auth: { user: smtpUser, pass: smtpPassword },
-      requireTLS: smtpPort !== 465
+      requireTLS: smtpPort !== 465,
+      connectionTimeout: SMTP_DELIVERY_TIMEOUT_MS,
+      greetingTimeout: SMTP_DELIVERY_TIMEOUT_MS,
+      socketTimeout: SMTP_DELIVERY_TIMEOUT_MS
     })
     : null;
 
@@ -59,7 +64,16 @@ export function createNotificationService(): NotificationService {
         return;
       }
       if (!transporter) throw new NotificationConfigurationError('Configure RESEND_API_KEY or complete the SMTP settings to enable email delivery');
-      await transporter.sendMail({ from: emailFrom, to, subject, text });
+      await new Promise<void>((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error('SMTP email delivery timed out')), SMTP_DELIVERY_TIMEOUT_MS);
+        transporter.sendMail({ from: emailFrom, to, subject, text }).then(() => {
+          clearTimeout(timeout);
+          resolve();
+        }).catch((error: unknown) => {
+          clearTimeout(timeout);
+          reject(error);
+        });
+      });
     },
     async sendSms(to, message) {
       if (!smsWebhookUrl) throw new NotificationConfigurationError('SMS delivery is not configured');

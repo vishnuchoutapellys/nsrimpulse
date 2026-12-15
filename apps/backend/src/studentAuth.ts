@@ -1,15 +1,17 @@
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
+import { isValidScholarNumber } from './scholarNumber.js';
 
 export type StudentClaims = {
   studentUid: string;
   role: 'STUDENT';
 };
 
-export const studentIdPattern = /^(?:demo-account-\d+|NSR[A-Z]+-\d{3,6}|NSR-[A-Z]{2}-[A-Z]+-\d{4}-\d{6})$/;
+export const studentIdPattern = /^\d{7}$/;
+export const studentIdSchema = z.string().trim().refine(isValidScholarNumber, 'Invalid Scholar Number');
 
 const studentClaimsSchema = z.object({
-  studentUid: z.string().regex(studentIdPattern),
+  studentUid: studentIdSchema,
   role: z.literal('STUDENT')
 });
 

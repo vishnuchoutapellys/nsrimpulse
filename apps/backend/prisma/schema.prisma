@@ -170,11 +170,27 @@ model Student {
   pocketMoneyBalance Decimal                @default(0) @db.Decimal(12, 2)
   pocketMoneyWithdrawals PocketMoneyWithdrawal[]
   statusHistory  StudentStatusHistory[]
+  scholarNumberAllocation ScholarNumberAllocation?
   createdAt      DateTime                @default(now())
   updatedAt      DateTime                @updatedAt
 
   @@index([collegeId, branchId, status])
   @@index([mobile])
+}
+
+model ScholarNumberSequence {
+  id            Int      @id
+  nextCandidate Int
+  updatedAt     DateTime @updatedAt @default(now())
+}
+
+model ScholarNumberAllocation {
+  scholarNumber String   @id
+  studentId     String?  @unique
+  allocatedAt   DateTime @default(now())
+  student       Student? @relation(fields: [studentId], references: [id], onDelete: SetNull)
+
+  @@index([studentId])
 }
 
 model StudentAccount {

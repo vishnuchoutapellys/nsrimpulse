@@ -6,7 +6,8 @@ import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import type { NotificationService } from './notifications.js';
 import { createThreeInstallmentSchedule, splitFeeIntoThreeInstallments } from './feeSchedule.js';
-import { studentIdPattern } from './studentAuth.js';
+import { studentIdSchema } from './studentAuth.js';
+import { allocateScholarNumber } from './scholarNumber.js';
 
 type AdminClaims = { userId: string; adminId: string; role: 'COLLEGE_ADMIN' };
 type SuperAdminClaims = { userId: string; adminId: string; role: 'SUPER_ADMIN' };
@@ -280,7 +281,7 @@ export function createAdminRouter(prisma: PrismaClient, notifications: Notificat
     } catch (error) { return next(error); }
   });
   router.post('/students/:studentUid/approve', async (req: AdminRequest, res, next) => {
-    const params = z.object({ studentUid: z.string().trim().regex(studentIdPattern) }).safeParse(req.params);
+    const params = z.object({ studentUid: studentIdSchema }).safeParse(req.params);
     const parsed = feePlanSchema.safeParse(req.body);
     if (!params.success) return validationError(res, params.error.issues);
     if (!parsed.success) return validationError(res, parsed.error.issues);
@@ -368,9 +369,7 @@ export function createAdminRouter(prisma: PrismaClient, notifications: Notificat
       if (!admin) return forbidden(res);
 
       const rawInput = params.data.studentUid;
-      const normalizedStudentUid = rawInput.toLowerCase().startsWith('demo-')
-        ? rawInput.toLowerCase()
-        : rawInput.toUpperCase();
+      const normalizedStudentUid = rawInput.trim();
 
       const student = await prisma.student.findUnique({
         where: { studentUid: normalizedStudentUid },
@@ -451,7 +450,7 @@ export function createAdminRouter(prisma: PrismaClient, notifications: Notificat
   });
 
   router.post('/students/:studentUid/fee-plan', async (req: AdminRequest, res, next) => {
-    const params = z.object({ studentUid: z.string().trim().regex(studentIdPattern) }).safeParse(req.params);
+    const params = z.object({ studentUid: studentIdSchema }).safeParse(req.params);
     const parsed = feePlanSchema.safeParse(req.body);
     if (!params.success) return validationError(res, params.error.issues);
     if (!parsed.success) return validationError(res, parsed.error.issues);
@@ -497,7 +496,7 @@ export function createAdminRouter(prisma: PrismaClient, notifications: Notificat
   });
 
   router.post('/students/:studentUid/certificates/issue', async (req: AdminRequest, res, next) => {
-    const params = z.object({ studentUid: z.string().trim().regex(studentIdPattern) }).safeParse(req.params);
+    const params = z.object({ studentUid: studentIdSchema }).safeParse(req.params);
     const parsed = certificateIssueSchema.safeParse(req.body);
     if (!params.success) return validationError(res, params.error.issues);
     if (!parsed.success) return validationError(res, parsed.error.issues);
@@ -710,11 +709,15 @@ export function createAdminRouter(prisma: PrismaClient, notifications: Notificat
           update: {},
           create: { collegeId: college.id, name: 'Main Campus' }
         });
-        const studentUid = await generateStudentUid(transaction, college.location.name);
+        const studentUid = await allocateScholarNumber(transaction);
         const feeStructure = await transaction.feeStructure.findUnique({
           where: { courseId_academicYear: { courseId: parsed.data.courseId, academicYear: parsed.data.academicYear } }
         });
         const student = await transaction.student.create({ data: { studentUid, name: parsed.data.name, fatherName: parsed.data.fatherName, motherName: parsed.data.motherName, dateOfBirth: parsed.data.dateOfBirth ? new Date(`${parsed.data.dateOfBirth}T00:00:00.000Z`) : undefined, nationality: parsed.data.nationality, religion: parsed.data.religion, casteCommunity: parsed.data.casteCommunity, mediumOfInstruction: parsed.data.mediumOfInstruction, firstLanguage: parsed.data.firstLanguage, secondLanguage: parsed.data.secondLanguage, thirdLanguage: parsed.data.thirdLanguage, gender: parsed.data.gender, age: parsed.data.age, mobile: parsed.data.mobile, email: normalizedEmail, address: parsed.data.address, village: parsed.data.village, pin: parsed.data.pin, admissionYear: parsed.data.admissionYear, academicYear: parsed.data.academicYear, status: StudentStatus.ACTIVE, collegeId: college.id, branchId: branch.id, courseId: parsed.data.courseId } });
+        await transaction.scholarNumberAllocation.update({
+          where: { scholarNumber: studentUid },
+          data: { studentId: student.id }
+        });
         const account = await transaction.studentAccount.create({ data: { studentId: student.id, email: normalizedEmail, passwordHash, mustChangePassword: true } });
         const totalFee = parsed.data.courseFee;
         const assignment = await transaction.feeAssignment.create({
@@ -1171,7 +1174,8 @@ export function createSuperAdminRouter(prisma: PrismaClient) {
     const parsed = courseSchema.safeParse(req.body);
     if (!parsed.success) return validationError(res, parsed.error.issues);
     try {
-      const course = await prisma.course.create({ data: parsed.data });
+      const { name, programType } = parsed.data;
+      const course = await prisma.course.create({ data: { name, programType } });
       await prisma.auditLog.create({
         data: { userId: req.superAdmin!.userId, action: 'MASTER_COURSE_CREATED', entity: 'Course', entityId: course.id, ipAddress: req.ip, newData: parsed.data }
       });
@@ -1205,7 +1209,11 @@ export function createSuperAdminRouter(prisma: PrismaClient) {
       const feeStructure = await prisma.feeStructure.upsert({
         where: { courseId_academicYear: { courseId: parsed.data.courseId, academicYear: parsed.data.academicYear } },
         update: { totalAmount: parsed.data.totalAmount },
-        create: parsed.data
+        create: {
+          courseId: parsed.data.courseId,
+          academicYear: parsed.data.academicYear,
+          totalAmount: parsed.data.totalAmount
+        }
       });
       await prisma.auditLog.create({
         data: {
@@ -1484,7 +1492,7 @@ export function createSuperAdminRouter(prisma: PrismaClient) {
         const amount = parsed.data.type === 'PERCENTAGE'
           ? Math.ceil((originalAmount * parsed.data.value) / 100 - Number.EPSILON)
           : parsed.data.value;
-        const lastInstallment = assignment.installments.at(-1);
+        const lastInstallment = assignment.installments[assignment.installments.length - 1];
         if (!lastInstallment) return { ok: false as const, status: 409, message: 'The fee assignment has no installment schedule.' };
         const paidOnLastInstallment = lastInstallment.allocations.reduce((total, allocation) => total + Number(allocation.amount), 0);
         const lastInstallmentDiscountCapacity = Math.max(0, Math.floor(Number(lastInstallment.amount) - paidOnLastInstallment + Number.EPSILON));
@@ -1585,7 +1593,14 @@ function authenticateAdmin(prisma: PrismaClient, secret: string) {
         const code = user.accountStatus === AdminAccountStatus.ACTIVE ? 'ADMIN_INACTIVE' : `ADMIN_${user.accountStatus}`;
         return res.status(403).json({ success: false, error: { code, message: statusMessage } });
       }
-      req.admin = parsed.data;
+      if (typeof parsed.data.userId !== 'string' || typeof parsed.data.adminId !== 'string' || parsed.data.role !== 'COLLEGE_ADMIN') {
+        return forbidden(res);
+      }
+      req.admin = {
+        userId: parsed.data.userId,
+        adminId: parsed.data.adminId,
+        role: parsed.data.role
+      };
       return next();
     } catch (error) { return next(error); }
   };
@@ -1719,14 +1734,6 @@ export function getCredentialDeliveryHint(error: unknown) {
 
 class InvalidFeeStructureError extends Error { }
 class InvalidCourseFeeUpdateError extends Error { }
-
-async function generateStudentUid(transaction: Prisma.TransactionClient, locationName: string) {
-  const locationCode = locationName.replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 3).padEnd(3, 'X');
-  const prefix = `NSR${locationCode}-`;
-  const existing = await transaction.student.findMany({ where: { studentUid: { startsWith: prefix } }, select: { studentUid: true } });
-  const highestSequence = existing.reduce((highest, student) => Math.max(highest, Number(student.studentUid.slice(prefix.length)) || 0), 0);
-  return `${prefix}${String(highestSequence + 1).padStart(3, '0')}`;
-}
 
 function generateTemporaryPassword() {
   const characters = [

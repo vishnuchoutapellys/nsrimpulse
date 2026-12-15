@@ -11,7 +11,10 @@ type ApiResult = { success?: boolean; data?: Record<string, unknown>; message?: 
 type RegistrationBranch = { id: string; name: string };
 type RegistrationCollege = { id: string; name: string; location: string; branches: RegistrationBranch[] };
 type RegistrationCourse = { id: string; name: string; programType?: string };
-const studentIdPattern = /^(?:demo-account-\d+|NSR[A-Z]+-\d{3,6}|NSR-[A-Z]{2}-[A-Z]+-\d{4}-\d{6})$/i;
+const studentIdPattern = /^\d{7}$/;
+function isValidScholarNumber(value: string) {
+  return studentIdPattern.test(value) && Number(value) >= 5540463 && !/(.)\1\1/.test(value);
+}
 
 
 export function StudentLoginPage({ onBack, onAdminLogin, onAuthenticated }: { onBack: () => void; onAdminLogin: () => void; onAuthenticated: (studentId: string, accessToken: string) => void }) {
@@ -113,12 +116,10 @@ export function StudentLoginPage({ onBack, onAdminLogin, onAuthenticated }: { on
     event.preventDefault(); setError(''); setMessage('');
     const data = new FormData(event.currentTarget);
     const rawInput = String(data.get('studentId') ?? '').trim();
-    const normalizedStudentId = rawInput.toLowerCase().startsWith('demo-')
-      ? rawInput.toLowerCase()
-      : rawInput.toUpperCase();
+    const normalizedStudentId = rawInput;
     const password = String(data.get('password') ?? '');
 
-    if (!studentIdPattern.test(normalizedStudentId)) return setError('Enter the Student ID issued by your college (e.g., NSRHYD-001 or demo-account-001).');
+    if (!isValidScholarNumber(normalizedStudentId)) return setError('Enter a valid seven-digit Scholar Number (e.g., 5540463).');
     if (password.length < 6) return setError('Enter your password.');
 
     setBusy(true);
@@ -214,10 +215,8 @@ export function StudentLoginPage({ onBack, onAdminLogin, onAuthenticated }: { on
   async function submitForgot(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(''); setMessage('');
     const rawForgotInput = String(new FormData(event.currentTarget).get('studentId') ?? '').trim();
-    const normalizedStudentId = rawForgotInput.toLowerCase().startsWith('demo-')
-      ? rawForgotInput.toLowerCase()
-      : rawForgotInput.toUpperCase();
-    if (!studentIdPattern.test(normalizedStudentId)) return setError('Enter the Student ID issued by your college.');
+    const normalizedStudentId = rawForgotInput;
+    if (!isValidScholarNumber(normalizedStudentId)) return setError('Enter a valid seven-digit Scholar Number.');
     setBusy(true);
     try {
       const result = await request('forgot-password', { studentId: normalizedStudentId });
@@ -508,7 +507,7 @@ export function StudentLoginPage({ onBack, onAdminLogin, onAuthenticated }: { on
 
           {mode === 'signin' && step === 'login' && (
             <form onSubmit={submitLogin} className="space-y-5">
-              <AuthField name="studentId" label="College-issued Student ID" placeholder="NSRHYD-001" icon={<LockKeyhole size={17} />} defaultValue={studentId} />
+              <AuthField name="studentId" label="College-issued Scholar Number" placeholder="5540463" icon={<LockKeyhole size={17} />} defaultValue={studentId} />
               <PasswordField name="password" label="Password" show={showPassword} onToggle={() => setShowPassword(!showPassword)} autoComplete="current-password" />
               <div className="flex justify-end">
                 <button className="text-xs font-medium text-amber-400 hover:text-amber-300 transition-colors" type="button" onClick={() => moveTo('forgot')}>
@@ -529,7 +528,7 @@ export function StudentLoginPage({ onBack, onAdminLogin, onAuthenticated }: { on
 
           {mode === 'signin' && step === 'forgot' && (
             <form onSubmit={submitForgot} className="space-y-5">
-              <AuthField name="studentId" label="College-issued Student ID" placeholder="NSRHYD-001" icon={<LockKeyhole size={17} />} defaultValue={studentId} />
+              <AuthField name="studentId" label="College-issued Scholar Number" placeholder="5540463" icon={<LockKeyhole size={17} />} defaultValue={studentId} />
               <SubmitButton busy={busy}>Send verification codes <ArrowRight size={17} /></SubmitButton>
             </form>
           )}

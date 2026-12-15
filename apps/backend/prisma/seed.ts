@@ -4,7 +4,7 @@ import dotenv from 'dotenv';
 
 dotenv.config({ path: new URL('../../../.env', import.meta.url) });
 const prisma = new PrismaClient();
-const studentUid = 'NSRHYD-001';
+const studentUid = '5540463';
 const adminId = 'NSRADMIN-001';
 
 async function main() {
@@ -34,6 +34,15 @@ async function main() {
   const student = existingStudent
     ? await prisma.student.update({ where: { id: existingStudent.id }, data: studentData })
     : await prisma.student.create({ data: studentData });
+  await prisma.scholarNumberAllocation.upsert({
+    where: { scholarNumber: studentUid },
+    update: { studentId: student.id },
+    create: { scholarNumber: studentUid, studentId: student.id }
+  });
+  await prisma.scholarNumberSequence.updateMany({
+    where: { id: 1, nextCandidate: { lt: 5540464 } },
+    data: { nextCandidate: 5540464 }
+  });
   const passwordHash = await bcrypt.hash('NSRHYD@2026', 12);
   const account = await prisma.studentAccount.upsert({ where: { studentId: student.id }, update: { email: student.email, passwordHash, mustChangePassword: false, failedLoginAttempts: 0, lockedUntil: null, passwordChangedAt: new Date() }, create: { studentId: student.id, email: student.email, passwordHash, mustChangePassword: false, passwordChangedAt: new Date() } });
   await prisma.passwordResetChallenge.deleteMany({ where: { accountId: account.id } });

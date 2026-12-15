@@ -250,7 +250,7 @@ async function fetchStudentRecord(
 }
 
 export function StudentPortal({
-  studentId = "NSRPRA-0002",
+  studentId = "5540463",
   accessToken = "mock-token",
   onBack = () => { },
 }: {

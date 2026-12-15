@@ -11,4 +11,4 @@ flowchart LR
   Services --> Gateway[Payment provider adapter]
 ```
 
-The system is multi-tenant by scope: College Admin access is constrained to assigned colleges/branches; Super Admin has organization scope. Student identity is the central `Student` record and `studentUid` is unique and immutable.
+The system is multi-tenant by scope: College Admin access is constrained to assigned colleges/branches; Super Admin has organization scope. Student identity is the central `Student` record and `studentUid` contains the unique immutable seven-digit numeric Scholar Number. Allocated Scholar Numbers are retained separately so deleted students cannot cause reuse.

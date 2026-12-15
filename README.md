@@ -24,11 +24,11 @@ A multi-tenant education management PWA foundation for students, college adminis
 5. Install dependencies with `npm install`.
 6. Generate Prisma Client: `npm run db:generate`.
 7. Create all tables and the first migration: `npm run db:migrate -- --name init`.
-8. Insert the demo hierarchy and student `NSRHYD-001`: `npm run db:seed`.
+8. Insert the demo hierarchy and student `5540463`: `npm run db:seed`.
 9. Start the API: `npm run dev:backend`.
 10. In another terminal, start the PWA: `npm run dev:web`.
 
-The seed is safe to run again for this demo. It reuses Telangana, Pragathi Nagar, the NSR college, branch, MPC course, and Student ID `NSRHYD-001` rather than creating a duplicate student.
+The seed is safe to run again for this demo. It reuses Telangana, Pragathi Nagar, the NSR college, branch, MPC course, and Scholar Number `5540463` rather than creating a duplicate student.
 
 ### Verify the database
 
@@ -38,7 +38,17 @@ If `P1001: Can't reach database server` appears, PostgreSQL is not running, the 
 
 The API is centralized under `/api/v1`. It includes admin-managed student accounts, forced first-login password changes, dual email/mobile OTP password recovery, a 15-minute student access token, authenticated student portal/payment-history/payment routes, scoped College Admin operations, fee plans, offline collection, receipts, certificate generation, and audit history. Students cannot self-register. See [docs/api.md](docs/api.md) for routes and authorization.
 
-For the seeded demo accounts, use Student ID `NSRHYD-001` with password `NSRHYD@2026`, or College Admin ID `NSRADMIN-001` with password `NSRADMIN@2026`. These demo credentials sign in directly. Change all seeded credentials and JWT secrets before exposing the app to a network.
+For the seeded demo accounts, use Scholar Number `5540463` with password `NSRHYD@2026`, or College Admin ID `NSRADMIN-001` with password `NSRADMIN@2026`. These demo credentials sign in directly. Change all seeded credentials and JWT secrets before exposing the app to a network.
+
+Existing deployments must apply the Prisma schema migration, review the Scholar Number migration dry run, and then explicitly apply the data migration:
+
+```text
+npm --workspace apps/backend run prisma:deploy
+npm --workspace apps/backend run scholar-numbers:dry-run
+npm --workspace apps/backend run scholar-numbers:apply
+```
+
+The data migration is never run automatically when the backend starts.
 
 ## Production readiness
 

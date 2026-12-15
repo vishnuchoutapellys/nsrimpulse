@@ -69,7 +69,7 @@ export default function RegisterPage() {
                             <input
                                 type="text"
                                 required
-                                placeholder="e.g. demo-account-002"
+                                placeholder="e.g. 5540464"
                                 className="w-full bg-gray-900 border border-gray-800 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-amber-500"
                                 value={formData.studentId}
                                 onChange={(e) => setFormData({ ...formData, studentId: e.target.value })}

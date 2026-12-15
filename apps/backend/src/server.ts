@@ -10,8 +10,9 @@ import bcrypt from 'bcryptjs';
 import type { NextFunction, Request, Response } from 'express';
 import { createAdminRouter, createSuperAdminRouter } from './adminRoutes.js';
 import { createNotificationService } from './notifications.js';
-import { issueStudentAccessToken, studentCanAccessRecord, studentIdPattern, verifyStudentAccessToken, type StudentClaims } from './studentAuth.js';
+import { issueStudentAccessToken, studentCanAccessRecord, studentIdSchema, verifyStudentAccessToken, type StudentClaims } from './studentAuth.js';
 import { createStudentAuthRouter } from './studentAuthRoutes.js';
+import { allocateScholarNumber } from './scholarNumber.js';
 
 dotenv.config({ path: new URL('../../../.env', import.meta.url) });
 
@@ -73,7 +74,7 @@ const studentSchema = z.object({
   academicYear: z.string().min(4)
 });
 const studentPaymentSchema = z.object({
-  studentUid: z.string().regex(studentIdPattern),
+  studentUid: studentIdSchema,
   amount: z.number().int().positive(),
   mode: z.enum(['ONLINE', 'UPI', 'CASH', 'BANK_TRANSFER', 'CHEQUE', 'OTHER']),
   idempotencyKey: z.string().uuid()
@@ -105,9 +106,7 @@ app.get('/api/v1/students/:studentUid/portal', authenticateStudent(jwtAccessSecr
   const { studentUid } = req.params;
 
   try {
-    const normalizedUid = studentUid.toLowerCase().startsWith('demo-')
-      ? studentUid.toLowerCase()
-      : studentUid.toUpperCase();
+    const normalizedUid = studentUid.trim();
     if (!studentCanAccessRecord(req.student, normalizedUid)) return forbiddenStudent(res);
 
     console.log('--- PORTAL ACCESS REQUEST ---');
@@ -407,10 +406,9 @@ app.post('/api/v1/auth/register', async (req, res) => {
     // 2. Perform database transaction with an increased timeout limit (15,000ms / 15s)
     const result = await prisma.$transaction(
       async (tx) => {
-        // Fetch College & Location for ID generation
+        // Fetch the selected academic records before allocating the Scholar Number.
         const college = await tx.college.findUnique({
           where: { id: collegeId },
-          include: { location: true }
         });
         const branch = await tx.branch.findUnique({ where: { id: branchId } });
         const course = await tx.course.findUnique({ where: { id: courseId } });
@@ -419,12 +417,7 @@ app.post('/api/v1/auth/register', async (req, res) => {
           throw new Error('Invalid College, Branch, or Course selection.');
         }
 
-        // Generate location-aware Student ID (e.g. NSRHYD-0001)
-        const locName = college.location ? college.location.name.toUpperCase().replace(/[^A-Z]/g, '') : 'INS';
-        const cityCode = locName.length >= 3 ? locName.substring(0, 3) : 'INS';
-
-        const collegeStudentCount = await tx.student.count({ where: { collegeId: college.id } });
-        const studentUid = `NSR${cityCode}-${String(collegeStudentCount + 1).padStart(4, '0')}`;
+        const studentUid = await allocateScholarNumber(tx);
 
         // Create Student record
         const student = await tx.student.create({
@@ -445,6 +438,10 @@ app.post('/api/v1/auth/register', async (req, res) => {
             branchId: branch.id,
             courseId: course.id,
           },
+        });
+        await tx.scholarNumberAllocation.update({
+          where: { scholarNumber: studentUid },
+          data: { studentId: student.id }
         });
 
         // Create StudentAccount record

@@ -856,7 +856,7 @@ function StudentSearch({
                 className="w-full bg-slate-950 border border-slate-800 text-white rounded-xl pl-9 pr-4 py-2.5 text-sm focus:border-amber-500 focus:outline-none"
                 value={studentId}
                 onChange={(e) => setStudentId(e.target.value)}
-                placeholder="e.g. Ramesh or NSRHYD-0002"
+                placeholder="e.g. Ramesh or 5540464"
               />
             </div>
           </div>

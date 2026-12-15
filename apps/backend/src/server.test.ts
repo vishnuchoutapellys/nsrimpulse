@@ -3,34 +3,38 @@ import { createHmac } from 'node:crypto';
 import { collegeSchema, createStudentSchema, formatValidationIssue, getCredentialDeliveryHint, isStudentInCollegeScope, offlinePaymentSchema, provisionAdminSchema } from './adminRoutes.js';
 import { forgotPasswordResponse, getVerifiedOtpChannels, studentPasswordSchema, verifyOtpSchema } from './studentAuthRoutes.js';
 import { issueStudentAccessToken, studentCanAccessRecord, verifyStudentAccessToken } from './studentAuth.js';
+import { isValidScholarNumber } from './scholarNumber.js';
 
 const jwtSecret = 'test-only-secret-for-student-auth';
 
 describe('student identity rules', () => {
-  it('uses student UID as an immutable identity', () => {
-    expect('NSR-TS-HYD-2026-000001').toMatch(/^NSR-[A-Z]{2}-[A-Z]+-\d{4}-\d{6}$/);
+  it('accepts valid Scholar Numbers and rejects prohibited sequences', () => {
+    expect(isValidScholarNumber('5540463')).toBe(true);
+    expect(isValidScholarNumber('5540466')).toBe(true);
+    expect(isValidScholarNumber('5550463')).toBe(false);
+    expect(isValidScholarNumber('554046')).toBe(false);
   });
 });
 
 describe('student access tokens', () => {
-  it('accepts both legacy and long issued student IDs', () => {
-    for (const studentUid of ['NSRHYD-001', 'NSR-TS-HYD-2026-000001']) {
+  it('accepts issued Scholar Numbers', () => {
+    for (const studentUid of ['5540463', '5540464']) {
       const token = issueStudentAccessToken(studentUid, jwtSecret);
       expect(verifyStudentAccessToken(token, jwtSecret)).toEqual({ studentUid, role: 'STUDENT' });
     }
   });
 
   it('accepts a signed student token only for its own record', () => {
-    const token = issueStudentAccessToken('NSRHYD-001', jwtSecret);
+    const token = issueStudentAccessToken('5540463', jwtSecret);
     const claims = verifyStudentAccessToken(token, jwtSecret);
 
-    expect(claims).toEqual({ studentUid: 'NSRHYD-001', role: 'STUDENT' });
-    expect(studentCanAccessRecord(claims ?? undefined, 'NSRHYD-001')).toBe(true);
-    expect(studentCanAccessRecord(claims ?? undefined, 'NSRHYD-002')).toBe(false);
+    expect(claims).toEqual({ studentUid: '5540463', role: 'STUDENT' });
+    expect(studentCanAccessRecord(claims ?? undefined, '5540463')).toBe(true);
+    expect(studentCanAccessRecord(claims ?? undefined, '5540464')).toBe(false);
   });
 
   it('rejects malformed and incorrectly signed tokens', () => {
-    const token = issueStudentAccessToken('NSRHYD-001', jwtSecret);
+    const token = issueStudentAccessToken('5540463', jwtSecret);
 
     expect(verifyStudentAccessToken('not-a-jwt', jwtSecret)).toBeNull();
     expect(verifyStudentAccessToken(token, 'different-secret')).toBeNull();
