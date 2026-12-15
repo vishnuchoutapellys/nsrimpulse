@@ -85,6 +85,13 @@ type StudentDetail = {
     totalFee: number;
     paid: number;
     pending: number;
+    breakdown: {
+      bookFee: number;
+      dhobiFee: number;
+      advance: number;
+      pocketMoney: number;
+      pocketMoneyBalance: number;
+    };
     installments: Array<{
       id: string;
       amount: number;
@@ -1585,6 +1592,29 @@ function StudentDetails({
           <strong className="coral">
             ₹{formatINR(detail.fees.pending)}
           </strong>
+        </div>
+      </section>
+      <section className="portal-card fee-summary">
+        <div>
+          <span>Book fee</span>
+          <strong>₹{formatINR(detail.fees.breakdown.bookFee)}</strong>
+        </div>
+        <div>
+          <span>Dhobi fee</span>
+          <strong>₹{formatINR(detail.fees.breakdown.dhobiFee)}</strong>
+        </div>
+        <div>
+          <span>Advance / fixed deposit</span>
+          <strong>₹{formatINR(detail.fees.breakdown.advance)}</strong>
+        </div>
+        <div>
+          <span>Pocket money</span>
+          <strong className="green">
+            ₹{formatINR(detail.fees.breakdown.pocketMoneyBalance)}
+          </strong>
+          <small className="block mt-1 text-[10px] text-slate-500">
+            Assigned ₹{formatINR(detail.fees.breakdown.pocketMoney)}
+          </small>
         </div>
       </section>
       {detail.fees.pending > 0 && (

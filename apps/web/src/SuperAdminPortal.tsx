@@ -981,7 +981,7 @@ function SystemFeeReports({ token, context }: { token: string; context: SuperAdm
       {reportData && (
         <div className="space-y-6">
           {/* Summary Metric Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
             <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-1">
               <span className="text-[10px] font-bold text-slate-400 uppercase">Assigned Accounts</span>
               <strong className="text-2xl font-bold text-slate-900 block">{reportData.summary.totalStudents}</strong>
@@ -989,6 +989,10 @@ function SystemFeeReports({ token, context }: { token: string; context: SuperAdm
             <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-1">
               <span className="text-[10px] font-bold text-slate-400 uppercase">Total Fee Value</span>
               <strong className="text-2xl font-bold text-slate-900 block">₹{formatINR(reportData.summary.totalAssignedAmount)}</strong>
+            </div>
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-1">
+              <span className="text-[10px] font-bold text-slate-400 uppercase">Book &amp; Dhobi Fee</span>
+              <strong className="text-2xl font-bold text-indigo-600 block">₹{formatINR(reportData.summary.totalBookDhobiFee)}</strong>
             </div>
             <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-1">
               <span className="text-[10px] font-bold text-slate-400 uppercase">Total Waivers / Discounts</span>

@@ -429,6 +429,13 @@ export function createAdminRouter(prisma: PrismaClient, notifications: Notificat
           organization: { state: student.college.location.state?.name ?? 'Not specified', location: student.college.location.name, college: student.college.name, branch: student.branch.name, course: student.course.name },
           fees: {
             totalFee, paid, pending: Math.max(0, Math.ceil(totalFee - discountTotal - paid - Number.EPSILON)),
+            breakdown: {
+              bookFee: Number(assignment?.bookFee ?? 0),
+              dhobiFee: Number(assignment?.dhobiFee ?? 0),
+              advance: Number(assignment?.fixedDeposit ?? 0),
+              pocketMoney: Number(assignment?.pocketMoneyAmount ?? 0),
+              pocketMoneyBalance: Number(student.pocketMoneyBalance ?? 0)
+            },
             installments: assignment?.installments.map((installment) => ({
               id: installment.id, amount: Number(installment.amount),
               paid: installment.allocations.filter((allocation) => allocation.payment.status === PaymentStatus.SUCCESS).reduce((sum, allocation) => sum + Number(allocation.amount), 0),
@@ -1405,13 +1412,16 @@ export function createSuperAdminRouter(prisma: PrismaClient) {
       let totalAssignedAmount = 0;
       let totalDiscountsGiven = 0;
       let totalNetPayable = 0;
+      let totalBookDhobiFee = 0;
       const records = feeAssignments.map((assignment) => {
         const baseAmount = Number(assignment.originalAmount || assignment.feeStructure?.totalAmount || 0);
+        const bookDhobiFee = Number(assignment.bookFee) + Number(assignment.dhobiFee);
         const studentDiscountTotal = assignment.discounts.reduce((sum, discount) => sum + Number(discount.amount), 0);
         const netPayable = Math.max(0, Math.ceil(baseAmount - studentDiscountTotal - Number.EPSILON));
         totalAssignedAmount += baseAmount;
         totalDiscountsGiven += studentDiscountTotal;
         totalNetPayable += netPayable;
+        totalBookDhobiFee += bookDhobiFee;
         return {
           id: assignment.id,
           studentName: assignment.student.name,
@@ -1421,6 +1431,7 @@ export function createSuperAdminRouter(prisma: PrismaClient) {
           courseName: assignment.student.course.name,
           academicYear: assignment.student.academicYear,
           baseAmount,
+          bookDhobiFee,
           studentDiscountTotal,
           netPayable
         };
@@ -1428,7 +1439,7 @@ export function createSuperAdminRouter(prisma: PrismaClient) {
       return res.json({
         success: true,
         data: {
-          summary: { totalStudents: records.length, totalAssignedAmount, totalDiscountsGiven, totalNetPayable },
+          summary: { totalStudents: records.length, totalAssignedAmount, totalBookDhobiFee, totalDiscountsGiven, totalNetPayable },
           records
         },
         message: 'Super Admin fee report loaded'
