@@ -390,8 +390,8 @@ function AdminWorkspace({
       <header className="portal-app-header portal-top">
         <button
           className="brand plain admin-header-brand"
-          onClick={onBack}
-          aria-label="NSR Impulse home"
+          onClick={() => setView("dashboard")}
+          aria-label="Go to College Admin overview"
         >
           <img
             className="portal-app-logo app-logo brand-wordmark"

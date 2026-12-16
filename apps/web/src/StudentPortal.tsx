@@ -488,7 +488,7 @@ export function StudentPortal({
       <div className="student-account-page min-h-screen bg-[#F8F9FA] text-slate-800 flex flex-col font-sans selection:bg-amber-500 selection:text-white">
       {/* Top Navbar */}
       <header className="portal-app-header student-account-header h-16 bg-white border-b border-slate-200/80 px-6 flex items-center justify-between sticky top-0 z-50">
-        <button onClick={onBack} className="portal-app-brand flex items-center gap-2">
+        <button onClick={() => setTab("overview")} className="portal-app-brand flex items-center gap-2" aria-label="Go to student overview">
           <img className="portal-app-logo" src={nsrLogo} alt="NSR Impulse Educational Institutions" />
         </button>
         <div className="portal-app-actions flex items-center gap-4">

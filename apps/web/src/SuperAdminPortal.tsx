@@ -243,7 +243,7 @@ function SuperAdminWorkspace({
   return (
     <div className="min-h-screen bg-[#F8F9FA] text-slate-800 flex flex-col font-sans">
       <header className="portal-app-header h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between sticky top-0 z-50">
-        <button onClick={onBack} className="portal-app-brand flex items-center gap-2">
+        <button onClick={() => setView("dashboard")} className="portal-app-brand flex items-center gap-2" aria-label="Go to Super Admin overview">
           <img className="portal-app-logo" src={nsrLogo} alt="NSR Impulse Educational Institutions" />
         </button>
         <div className="portal-app-actions flex items-center gap-3">
