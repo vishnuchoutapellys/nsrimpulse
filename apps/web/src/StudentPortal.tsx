@@ -11,6 +11,7 @@ import {
 import React, { useEffect, useState } from "react";
 import nsrLogo from "../../assets/nsrLogo.png";
 import { apiBase } from "./api";
+import { IdleSessionTimeout } from "./IdleSessionTimeout";
 import { formatINR } from "./money";
 import { PaymentHistory } from "./PaymentHistory";
 
@@ -316,43 +317,49 @@ export function StudentPortal({
 
   if (loadError)
     return (
-      <main className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-6 text-slate-800">
-        <div className="bg-white border border-slate-200 rounded-3xl p-8 max-w-md w-full text-center space-y-4 shadow-xl">
-          <h1 className="text-xl font-bold text-red-600">Account Access Issue</h1>
-          <p className="text-xs text-slate-500">{loadError}</p>
-          <button
-            className="w-full py-3 rounded-xl bg-amber-500 text-white font-bold text-xs hover:bg-amber-600 transition shadow-md shadow-amber-500/20"
-            onClick={onBack}
-          >
-            Back to Sign In
-          </button>
-        </div>
-      </main>
+      <>
+        <IdleSessionTimeout onTimeout={onBack} />
+        <main className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-6 text-slate-800">
+          <div className="bg-white border border-slate-200 rounded-3xl p-8 max-w-md w-full text-center space-y-4 shadow-xl">
+            <h1 className="text-xl font-bold text-red-600">Account Access Issue</h1>
+            <p className="text-xs text-slate-500">{loadError}</p>
+            <button
+              className="w-full py-3 rounded-xl bg-amber-500 text-white font-bold text-xs hover:bg-amber-600 transition shadow-md shadow-amber-500/20"
+              onClick={onBack}
+            >
+              Back to Sign In
+            </button>
+          </div>
+        </main>
+      </>
     );
 
   if (!record)
-    return <main className="min-h-screen bg-[#F8F9FA]" aria-busy="true" />;
+    return <><IdleSessionTimeout onTimeout={onBack} /><main className="min-h-screen bg-[#F8F9FA]" aria-busy="true" /></>;
 
   if (record.approvalPending) {
     return (
-      <main className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-6 text-slate-800">
-        <div className="bg-white border border-slate-200 rounded-3xl p-8 max-w-md w-full text-center space-y-4 shadow-xl">
-          <CheckCircle2 size={40} className="mx-auto text-amber-500" />
-          <span className="student-id-highlight mx-auto">
-            ID: {record.studentId}
-          </span>
-          <h1 className="text-2xl font-bold text-slate-900">Registration Pending</h1>
-          <p className="text-xs text-slate-500 leading-relaxed">
-            Your registration has been submitted and is currently under review by your college administrator.
-          </p>
-          <button
-            className="w-full py-3.5 rounded-xl bg-amber-500 text-white font-bold text-xs hover:bg-amber-600 transition shadow-md shadow-amber-500/20"
-            onClick={onBack}
-          >
-            Back to Sign In
-          </button>
-        </div>
-      </main>
+      <>
+        <IdleSessionTimeout onTimeout={onBack} />
+        <main className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-6 text-slate-800">
+          <div className="bg-white border border-slate-200 rounded-3xl p-8 max-w-md w-full text-center space-y-4 shadow-xl">
+            <CheckCircle2 size={40} className="mx-auto text-amber-500" />
+            <span className="student-id-highlight mx-auto">
+              ID: {record.studentId}
+            </span>
+            <h1 className="text-2xl font-bold text-slate-900">Registration Pending</h1>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Your registration has been submitted and is currently under review by your college administrator.
+            </p>
+            <button
+              className="w-full py-3.5 rounded-xl bg-amber-500 text-white font-bold text-xs hover:bg-amber-600 transition shadow-md shadow-amber-500/20"
+              onClick={onBack}
+            >
+              Back to Sign In
+            </button>
+          </div>
+        </main>
+      </>
     );
   }
 
@@ -476,7 +483,9 @@ export function StudentPortal({
   };
 
   return (
-    <div className="student-account-page min-h-screen bg-[#F8F9FA] text-slate-800 flex flex-col font-sans selection:bg-amber-500 selection:text-white">
+    <>
+      <IdleSessionTimeout onTimeout={onBack} />
+      <div className="student-account-page min-h-screen bg-[#F8F9FA] text-slate-800 flex flex-col font-sans selection:bg-amber-500 selection:text-white">
       {/* Top Navbar */}
       <header className="portal-app-header student-account-header h-16 bg-white border-b border-slate-200/80 px-6 flex items-center justify-between sticky top-0 z-50">
         <button onClick={onBack} className="portal-app-brand flex items-center gap-2">
@@ -962,6 +971,7 @@ export function StudentPortal({
           </div>
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 }

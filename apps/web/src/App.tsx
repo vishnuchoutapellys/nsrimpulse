@@ -69,9 +69,9 @@ export function App() {
       </Route>
       <Route path="login" element={<StudentLoginPage onBack={() => navigate('/')} onAdminLogin={() => navigate('/admin')} onAuthenticated={authenticateStudent} />} />
       <Route path="register" element={<Navigate to="/login" replace />} />
-      <Route path="student" element={studentId && studentAccessToken ? <StudentPortal studentId={studentId} accessToken={studentAccessToken} onBack={() => { setStudentId(''); setStudentAccessToken(''); navigate('/'); }} /> : <Navigate to="/login" replace />} />
+      <Route path="student" element={studentId && studentAccessToken ? <StudentPortal studentId={studentId} accessToken={studentAccessToken} onBack={() => { setStudentId(''); setStudentAccessToken(''); navigate('/login'); }} /> : <Navigate to="/login" replace />} />
       <Route path="admin" element={<CollegeAdminPortal onBack={() => navigate('/')} onStudentLogin={() => navigate('/login')} />} />
-      <Route path="super-admin" element={<SuperAdminPortal />} />
+      <Route path="super-admin" element={<SuperAdminPortal onBack={() => navigate('/')} onStudentLogin={() => navigate('/login')} />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

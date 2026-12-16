@@ -17,6 +17,7 @@ import {
 import { FormEvent, InputHTMLAttributes, useEffect, useState } from "react";
 import nsrLogo from "../../assets/nsrLogo.png";
 import { apiBase } from "./api";
+import { IdleSessionTimeout } from "./IdleSessionTimeout";
 import { formatINR } from "./money";
 import { getIstGreeting } from "./timeGreeting";
 
@@ -126,11 +127,14 @@ export function CollegeAdminPortal({
 }) {
   const [token, setToken] = useState("");
   return token ? (
-    <AdminWorkspace
-      token={token}
-      onLogout={() => setToken("")}
-      onBack={onBack}
-    />
+    <>
+      <IdleSessionTimeout onTimeout={() => setToken("")} />
+      <AdminWorkspace
+        token={token}
+        onLogout={() => setToken("")}
+        onBack={onBack}
+      />
+    </>
   ) : (
     <AdminLogin
       onAuthenticated={setToken}
