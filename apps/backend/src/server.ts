@@ -9,28 +9,23 @@ import { PaymentMode, PaymentStatus, PocketMoneyWithdrawalStatus, Prisma, Prisma
 import bcrypt from 'bcryptjs';
 import type { NextFunction, Request, Response } from 'express';
 import { createAdminRouter, createSuperAdminRouter } from './adminRoutes.js';
+import { createCorsOptions } from './corsConfig.js';
+import { databaseUrlWithPoolLimit, isDatabaseCapacityError } from './database.js';
 import { createNotificationService } from './notifications.js';
 import { issueStudentAccessToken, studentCanAccessRecord, studentIdSchema, verifyStudentAccessToken, type StudentClaims } from './studentAuth.js';
 import { createStudentAuthRouter } from './studentAuthRoutes.js';
+import { createAdminPasswordRecoveryRouter } from './adminPasswordRecovery.js';
 import { allocateScholarNumber } from './scholarNumber.js';
 
 dotenv.config({ path: new URL('../../../.env', import.meta.url) });
 
 const app = express();
-app.use(cors({
-  origin: [
-    'https://www.nsrimpulse.com',
-    'https://nsrimpulse.com',
-    'http://localhost:5173'
-  ],
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization']
-}));
+app.use(cors(createCorsOptions(process.env.WEB_ORIGIN ?? 'http://localhost:5173')));
 
 app.use(express.json()); // Essential for reading req.body in POST requests
 app.use(express.urlencoded({ extended: true }));
-const prisma = new PrismaClient();
+const databaseUrl = databaseUrlWithPoolLimit(process.env.DATABASE_URL);
+const prisma = new PrismaClient(databaseUrl ? { datasources: { db: { url: databaseUrl } } } : undefined);
 const notifications = createNotificationService();
 const jwtAccessSecret = process.env.JWT_ACCESS_SECRET;
 if (!jwtAccessSecret) throw new Error('JWT_ACCESS_SECRET is required');
@@ -38,21 +33,15 @@ type StudentRequest = Request<{ studentUid: string }> & { student?: StudentClaim
 app.use(
   (helmet as unknown as (options?: object) => express.RequestHandler)()
 );
-const configuredWebOrigin = process.env.WEB_ORIGIN ?? 'http://localhost:5173';
-app.use(cors({
-  origin: (origin, callback) => {
-    const isLocalDevelopmentOrigin = /^http:\/\/(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+):\d+$/.test(origin ?? '');
-    if (!origin || origin === configuredWebOrigin || isLocalDevelopmentOrigin) return callback(null, true);
-    return callback(new Error('Origin is not allowed'));
-  }
-}));
 app.use(express.json({ limit: '1mb' }));
 
+app.use('/api/v1/super-admin/auth', createAdminPasswordRecoveryRouter(prisma, notifications, jwtAccessSecret, 'SUPER_ADMIN', undefined, process.env.ADMIN_PASSWORD_RECOVERY_ENABLED === 'true'));
 app.use('/api/v1/super-admin', createSuperAdminRouter(prisma));
 app.use('/api/v1/super-admin', (_req, res) => res.status(404).json({
   success: false,
   error: { code: 'ROUTE_NOT_FOUND', message: 'This Super Admin route is not available.' }
 }));
+app.use('/api/v1/admin/auth', createAdminPasswordRecoveryRouter(prisma, notifications, jwtAccessSecret, 'COLLEGE_ADMIN', undefined, process.env.ADMIN_PASSWORD_RECOVERY_ENABLED === 'true'));
 app.use('/api/v1/admin', createAdminRouter(prisma, notifications));
 app.use('/api/v1/admin', (_req, res) => res.status(404).json({
   success: false,
@@ -102,7 +91,7 @@ app.post('/api/v1/students/validate', (req, res) => {
   if (!parsed.success) return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Invalid student details', details: parsed.error.issues } });
   return res.status(202).json({ success: true, data: { validated: true }, message: 'Student details are valid' });
 });
-app.get('/api/v1/students/:studentUid/portal', authenticateStudent(jwtAccessSecret), async (req: StudentRequest, res: Response) => {
+app.get('/api/v1/students/:studentUid/portal', authenticateStudent(jwtAccessSecret), async (req: StudentRequest, res: Response, next: NextFunction) => {
   const { studentUid } = req.params;
 
   try {
@@ -147,8 +136,7 @@ app.get('/api/v1/students/:studentUid/portal', authenticateStudent(jwtAccessSecr
     return res.json({ success: true, data: student });
 
   } catch (error) {
-    console.error('Error fetching student portal:', error);
-    return res.status(500).json({ success: false, message: 'Internal server error' });
+    return next(error);
   }
 });
 app.get('/api/v1/students/:studentUid/pocket-money', authenticateStudent(jwtAccessSecret), async (req: StudentRequest, res, next) => {
@@ -219,7 +207,7 @@ app.post('/api/v1/students/:studentUid/pocket-money/withdrawals', authenticateSt
           entity: 'PocketMoneyWithdrawal',
           entityId: withdrawal.id,
           ipAddress: req.ip,
-          newData: { studentUid, requestedAmount: parsed.data.amount }
+          newData: { studentUid, actorStudentUid: studentUid, requestedAmount: parsed.data.amount }
         }
       });
       return { ok: true as const, data: { ...withdrawal, requestedAmount: Number(withdrawal.requestedAmount), availableBalance: available } };
@@ -331,7 +319,7 @@ app.post('/api/v1/payments/student', authenticateStudent(jwtAccessSecret), async
         }
       }
       const receipt = await transaction.receipt.create({ data: { receiptNumber, paymentId: payment.id } });
-      await transaction.auditLog.create({ data: { action: 'STUDENT_PAYMENT_RECORDED', entity: 'Payment', entityId: payment.id, newData: { studentUid: student.studentUid, amount: parsed.data.amount, mode: parsed.data.mode, transactionNumber, receiptNumber } } });
+      await transaction.auditLog.create({ data: { action: 'STUDENT_PAYMENT_RECORDED', entity: 'Payment', entityId: payment.id, ipAddress: req.ip, newData: { studentUid: student.studentUid, actorStudentUid: student.studentUid, amount: parsed.data.amount, mode: parsed.data.mode, transactionNumber, receiptNumber } } });
       return { paymentId: payment.id, transactionNumber, receiptNumber: receipt.receiptNumber, amount: Number(payment.amount), mode: payment.mode, paidAt: payment.createdAt.toISOString(), outstandingAmount: outstanding - parsed.data.amount };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     return res.status(201).json({ success: true, data: result, message: 'Payment recorded and receipt generated successfully' });
@@ -1523,13 +1511,16 @@ app.use((error: unknown, _req: Request, res: Response, next: NextFunction) => {
   if (res.headersSent) return next(error);
 
   console.error('Unhandled API error:', error);
+  const isCapacityError = isDatabaseCapacityError(error);
   const isDatabaseInitializationError = error instanceof Error && error.name === 'PrismaClientInitializationError';
 
-  return res.status(500).json({
+  return res.status(isCapacityError ? 503 : 500).json({
     success: false,
     error: {
-      code: isDatabaseInitializationError ? 'DATABASE_CONNECTION_FAILED' : 'INTERNAL_SERVER_ERROR',
-      message: isDatabaseInitializationError
+      code: isCapacityError ? 'DATABASE_BUSY' : isDatabaseInitializationError ? 'DATABASE_CONNECTION_FAILED' : 'INTERNAL_SERVER_ERROR',
+      message: isCapacityError
+        ? 'The database is temporarily busy. Please try again shortly.'
+        : isDatabaseInitializationError
         ? 'Database connection failed. Check the backend DATABASE_URL credentials and make sure PostgreSQL is reachable.'
         : 'Internal server error'
     }

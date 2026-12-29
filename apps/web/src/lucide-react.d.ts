@@ -24,6 +24,7 @@ declare module 'lucide-react' {
   export const Phone: ComponentType<IconProps>;
   export const Pencil: ComponentType<IconProps>;
   export const Plus: ComponentType<IconProps>;
+  export const Printer: ComponentType<IconProps>;
   export const ShieldCheck: ComponentType<IconProps>;
   export const Sparkles: ComponentType<IconProps>;
   export const Star: ComponentType<IconProps>;

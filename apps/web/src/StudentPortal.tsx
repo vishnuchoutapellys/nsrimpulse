@@ -11,7 +11,6 @@ import {
 import React, { useEffect, useState } from "react";
 import nsrLogo from "../../assets/nsrLogo.png";
 import { apiBase } from "./api";
-import { IdleSessionTimeout } from "./IdleSessionTimeout";
 import { formatINR } from "./money";
 import { PaymentHistory } from "./PaymentHistory";
 
@@ -318,11 +317,16 @@ export function StudentPortal({
   if (loadError)
     return (
       <>
-        <IdleSessionTimeout onTimeout={onBack} />
         <main className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-6 text-slate-800">
           <div className="bg-white border border-slate-200 rounded-3xl p-8 max-w-md w-full text-center space-y-4 shadow-xl">
             <h1 className="text-xl font-bold text-red-600">Account Access Issue</h1>
             <p className="text-xs text-slate-500">{loadError}</p>
+            <button
+              className="w-full py-3 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs hover:bg-slate-200 transition"
+              onClick={() => { void refreshRecord(true); }}
+            >
+              Retry
+            </button>
             <button
               className="w-full py-3 rounded-xl bg-amber-500 text-white font-bold text-xs hover:bg-amber-600 transition shadow-md shadow-amber-500/20"
               onClick={onBack}
@@ -335,12 +339,11 @@ export function StudentPortal({
     );
 
   if (!record)
-    return <><IdleSessionTimeout onTimeout={onBack} /><main className="min-h-screen bg-[#F8F9FA]" aria-busy="true" /></>;
+    return <main className="min-h-screen bg-[#F8F9FA]" aria-busy="true" />;
 
   if (record.approvalPending) {
     return (
       <>
-        <IdleSessionTimeout onTimeout={onBack} />
         <main className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-6 text-slate-800">
           <div className="bg-white border border-slate-200 rounded-3xl p-8 max-w-md w-full text-center space-y-4 shadow-xl">
             <CheckCircle2 size={40} className="mx-auto text-amber-500" />
@@ -484,7 +487,6 @@ export function StudentPortal({
 
   return (
     <>
-      <IdleSessionTimeout onTimeout={onBack} />
       <div className="student-account-page min-h-screen bg-[#F8F9FA] text-slate-800 flex flex-col font-sans selection:bg-amber-500 selection:text-white">
       {/* Top Navbar */}
       <header className="portal-app-header student-account-header h-16 bg-white border-b border-slate-200/80 px-6 flex items-center justify-between sticky top-0 z-50">
@@ -801,7 +803,7 @@ export function StudentPortal({
 
               <form onSubmit={submitPocketMoneyRequest} className="space-y-4 rounded-3xl border border-slate-200 bg-white p-6">
                 <h3 className="text-lg font-bold text-slate-900">Request a withdrawal</h3>
-                <label className="block space-y-1.5 text-xs font-semibold text-slate-600">
+                <label className="flex flex-col gap-1.5 text-xs font-semibold text-slate-600">
                   Money Required
                   <input
                     type="number"
@@ -814,7 +816,7 @@ export function StudentPortal({
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm"
                   />
                 </label>
-                <label className="block space-y-1.5 text-xs font-semibold text-slate-600">
+                <label className="flex flex-col gap-1.5 text-xs font-semibold text-slate-600">
                   Remark for Withdrawal
                   <textarea
                     required
@@ -850,7 +852,7 @@ export function StudentPortal({
                         <p><strong>Receipt:</strong> {withdrawal.receiptNumber}</p>
                         <p><strong>Approved amount:</strong> ₹{formatINR(withdrawal.approvedAmount ?? 0)}</p>
                         <p><strong>Approved:</strong> {withdrawal.approvedAt ? new Date(withdrawal.approvedAt).toLocaleString("en-IN", { weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }) : "—"}</p>
-                        <p><strong>Transaction:</strong> {withdrawal.transactionNumber}</p>
+                        <p><strong>Transaction:</strong> <span className="uppercase">{withdrawal.transactionNumber}</span></p>
                       </div>
                     )}
                     {withdrawal.status === "REJECTED" && withdrawal.reviewerNote && <p className="text-red-700">Reason: {withdrawal.reviewerNote}</p>}

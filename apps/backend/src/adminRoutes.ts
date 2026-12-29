@@ -8,9 +8,11 @@ import type { NotificationService } from './notifications.js';
 import { createThreeInstallmentSchedule, splitFeeIntoThreeInstallments } from './feeSchedule.js';
 import { studentIdSchema } from './studentAuth.js';
 import { allocateScholarNumber } from './scholarNumber.js';
+import { auditReportQuerySchema, getAuditReport } from './auditReports.js';
+import { adminCredentialMatches, adminCredentialVersion } from './adminSession.js';
 
-type AdminClaims = { userId: string; adminId: string; role: 'COLLEGE_ADMIN' };
-type SuperAdminClaims = { userId: string; adminId: string; role: 'SUPER_ADMIN' };
+type AdminClaims = { userId: string; adminId: string; role: 'COLLEGE_ADMIN'; credentialVersion?: string };
+type SuperAdminClaims = { userId: string; adminId: string; role: 'SUPER_ADMIN'; credentialVersion?: string };
 type AdminRequest = Request & { admin?: AdminClaims };
 type SuperAdminRequest = Request & { superAdmin?: SuperAdminClaims };
 
@@ -120,7 +122,7 @@ export function createAdminRouter(prisma: PrismaClient, notifications: Notificat
       const isSuperAdmin = user?.roles.some((role) => role.role === 'SUPER_ADMIN') ?? false;
       const passwordMatches = user ? await bcrypt.compare(parsed.data.password, user.passwordHash) : false;
       if (!user || !user.adminId || !user.isActive || !isSuperAdmin || !passwordMatches) return res.status(401).json({ success: false, error: { code: 'INVALID_CREDENTIALS', message: 'Admin ID or password is incorrect' } });
-      const token = jwt.sign({ userId: user.id, adminId: user.adminId, role: 'SUPER_ADMIN' } satisfies SuperAdminClaims, jwtSecret, { expiresIn: '8h' });
+      const token = jwt.sign({ userId: user.id, adminId: user.adminId, role: 'SUPER_ADMIN', credentialVersion: adminCredentialVersion(jwtSecret, user.passwordHash) } satisfies SuperAdminClaims, jwtSecret, { expiresIn: '8h' });
       await prisma.auditLog.create({ data: { userId: user.id, action: 'SUPER_ADMIN_LOGIN', entity: 'User', entityId: user.id, ipAddress: req.ip } });
       return res.json({ success: true, data: { accessToken: token, adminId: user.adminId, expiresIn: 28800 }, message: 'Super Admin login successful' });
     } catch (error) { return next(error); }
@@ -194,13 +196,17 @@ export function createAdminRouter(prisma: PrismaClient, notifications: Notificat
         const code = user.accountStatus === AdminAccountStatus.ACTIVE ? 'ADMIN_INACTIVE' : `ADMIN_${user.accountStatus}`;
         return res.status(403).json({ success: false, error: { code, message: statusMessage } });
       }
-      const token = jwt.sign({ userId: user.id, adminId: user.adminId, role: 'COLLEGE_ADMIN' } satisfies AdminClaims, jwtSecret, { expiresIn: '8h' });
+      const token = jwt.sign({ userId: user.id, adminId: user.adminId, role: 'COLLEGE_ADMIN', credentialVersion: adminCredentialVersion(jwtSecret, user.passwordHash) } satisfies AdminClaims, jwtSecret, { expiresIn: '8h' });
       await prisma.auditLog.create({ data: { userId: user.id, action: 'COLLEGE_ADMIN_LOGIN', entity: 'User', entityId: user.id, ipAddress: req.ip } });
       return res.json({ success: true, data: { accessToken: token, adminId: user.adminId, expiresIn: 28800 }, message: 'College Admin login successful' });
     } catch (error) { return next(error); }
   });
 
   router.use(authenticateAdmin(prisma, jwtSecret));
+
+  router.get('/session', (req: AdminRequest, res) => {
+    return res.json({ success: true, data: { adminId: req.admin!.adminId }, message: 'Admin session verified' });
+  });
 
   router.get('/context', async (req: AdminRequest, res, next) => {
     try {
@@ -882,7 +888,7 @@ export function createSuperAdminRouter(prisma: PrismaClient) {
       const isSuperAdmin = user?.roles.some((role) => role.role === 'SUPER_ADMIN') ?? false;
       const passwordMatches = user ? await bcrypt.compare(parsed.data.password, user.passwordHash) : false;
       if (!user || !user.adminId || !user.isActive || !isSuperAdmin || !passwordMatches) return res.status(401).json({ success: false, error: { code: 'INVALID_CREDENTIALS', message: 'Admin ID or password is incorrect' } });
-      const token = jwt.sign({ userId: user.id, adminId: user.adminId, role: 'SUPER_ADMIN' } satisfies SuperAdminClaims, jwtSecret, { expiresIn: '8h' });
+      const token = jwt.sign({ userId: user.id, adminId: user.adminId, role: 'SUPER_ADMIN', credentialVersion: adminCredentialVersion(jwtSecret, user.passwordHash) } satisfies SuperAdminClaims, jwtSecret, { expiresIn: '8h' });
       await prisma.auditLog.create({ data: { userId: user.id, action: 'SUPER_ADMIN_LOGIN', entity: 'User', entityId: user.id, ipAddress: req.ip } });
       return res.json({ success: true, data: { token, accessToken: token, adminId: user.adminId, expiresIn: 28800 }, message: 'Super Admin login successful' });
     } catch (error) { return next(error); }
@@ -890,19 +896,31 @@ export function createSuperAdminRouter(prisma: PrismaClient) {
 
   router.use(authenticateSuperAdmin(prisma, jwtSecret));
 
+  router.get('/session', (req: SuperAdminRequest, res) => {
+    return res.json({ success: true, data: { adminId: req.superAdmin!.adminId }, message: 'Super Admin session verified' });
+  });
+
+  router.get('/audit-logs', async (req, res, next) => {
+    const parsed = auditReportQuerySchema.safeParse(req.query);
+    if (!parsed.success) return validationError(res, parsed.error.issues);
+    try {
+      const data = await getAuditReport(prisma, parsed.data);
+      return res.json({ success: true, data, message: 'Audit logs loaded' });
+    } catch (error) { return next(error); }
+  });
+
   router.get('/context', async (req: SuperAdminRequest, res, next) => {
     try {
-      const [user, colleges, locations, courses, admins] = await Promise.all([
-        prisma.user.findUnique({ where: { id: req.superAdmin!.userId }, select: { id: true, email: true, adminId: true } }),
-        prisma.college.findMany({ include: { branches: { orderBy: { name: 'asc' } } }, orderBy: { name: 'asc' } }),
-        prisma.location.findMany({ include: { state: { select: { name: true } } }, orderBy: [{ state: { name: 'asc' } }, { name: 'asc' }] }),
-        prisma.course.findMany({ orderBy: [{ programType: 'asc' }, { name: 'asc' }] }),
-        prisma.user.findMany({
-          where: { roles: { some: { role: 'COLLEGE_ADMIN' } } },
-          include: { adminScopes: { include: { college: true, branch: true } } },
-          orderBy: { adminId: 'asc' }
-        })
-      ]);
+      // Avoid opening several database connections at once for each workspace load.
+      const user = await prisma.user.findUnique({ where: { id: req.superAdmin!.userId }, select: { id: true, email: true, adminId: true } });
+      const colleges = await prisma.college.findMany({ include: { branches: { orderBy: { name: 'asc' } } }, orderBy: { name: 'asc' } });
+      const locations = await prisma.location.findMany({ include: { state: { select: { name: true } } }, orderBy: [{ state: { name: 'asc' } }, { name: 'asc' }] });
+      const courses = await prisma.course.findMany({ orderBy: [{ programType: 'asc' }, { name: 'asc' }] });
+      const admins = await prisma.user.findMany({
+        where: { roles: { some: { role: 'COLLEGE_ADMIN' } } },
+        include: { adminScopes: { include: { college: true, branch: true } } },
+        orderBy: { adminId: 'asc' }
+      });
       return res.json({
         success: true,
         data: {
@@ -1209,20 +1227,23 @@ export function createSuperAdminRouter(prisma: PrismaClient) {
     try {
       const course = await prisma.course.findUnique({ where: { id: parsed.data.courseId } });
       if (!course) return res.status(404).json({ success: false, error: { code: 'COURSE_NOT_FOUND', message: 'Select a valid master course' } });
-      const feeStructure = await prisma.feeStructure.upsert({
-        where: { courseId_academicYear: { courseId: parsed.data.courseId, academicYear: parsed.data.academicYear } },
-        update: { totalAmount: parsed.data.totalAmount },
-        create: {
-          courseId: parsed.data.courseId,
-          academicYear: parsed.data.academicYear,
-          totalAmount: parsed.data.totalAmount
-        }
-      });
-      await prisma.auditLog.create({
-        data: {
-          userId: req.superAdmin!.userId, action: 'MASTER_FEE_UPDATED', entity: 'FeeStructure', entityId: feeStructure.id, ipAddress: req.ip,
-          newData: { ...parsed.data, totalAmount: parsed.data.totalAmount }
-        }
+      const feeStructure = await prisma.$transaction(async (transaction) => {
+        const saved = await transaction.feeStructure.upsert({
+          where: { courseId_academicYear: { courseId: parsed.data.courseId, academicYear: parsed.data.academicYear } },
+          update: { totalAmount: parsed.data.totalAmount },
+          create: {
+            courseId: parsed.data.courseId,
+            academicYear: parsed.data.academicYear,
+            totalAmount: parsed.data.totalAmount
+          }
+        });
+        await transaction.auditLog.create({
+          data: {
+            userId: req.superAdmin!.userId, action: 'MASTER_FEE_UPDATED', entity: 'FeeStructure', entityId: saved.id, ipAddress: req.ip,
+            newData: { ...parsed.data, totalAmount: parsed.data.totalAmount }
+          }
+        });
+        return saved;
       });
       return res.json({ success: true, data: { ...feeStructure, totalAmount: Number(feeStructure.totalAmount), course }, message: 'Master fee structure saved' });
     } catch (error) { return next(error); }
@@ -1359,7 +1380,11 @@ export function createSuperAdminRouter(prisma: PrismaClient) {
           });
         }
         await transaction.auditLog.create({
-          data: { userId: req.superAdmin!.userId, action: 'STUDENT_UPDATED', entity: 'Student', entityId: student.id, ipAddress: req.ip, newData: parsed.data }
+          data: {
+            userId: req.superAdmin!.userId, action: 'STUDENT_UPDATED', entity: 'Student', entityId: student.id, ipAddress: req.ip,
+            oldData: parsed.data.courseFee !== undefined && currentAssignment ? { courseFee: Number(currentAssignment.originalAmount) } : undefined,
+            newData: parsed.data
+          }
         });
         return result;
       });
@@ -1549,7 +1574,7 @@ function authenticateSuperAdmin(prisma: PrismaClient, secret: string) {
     } catch {
       return res.status(401).json({ success: false, error: { code: 'INVALID_TOKEN', message: 'Super Admin session is invalid or expired' } });
     }
-    const parsed = z.object({ userId: z.string(), adminId: z.string(), role: z.literal('SUPER_ADMIN') }).safeParse(decoded);
+    const parsed = z.object({ userId: z.string(), adminId: z.string(), role: z.literal('SUPER_ADMIN'), credentialVersion: z.string().regex(/^[a-f0-9]{64}$/).optional() }).safeParse(decoded);
     if (!parsed.success) return forbidden(res);
     const { userId, adminId, role } = parsed.data;
     if (!userId || !adminId || role !== 'SUPER_ADMIN') return forbidden(res);
@@ -1557,9 +1582,10 @@ function authenticateSuperAdmin(prisma: PrismaClient, secret: string) {
     try {
       const user = await prisma.user.findFirst({
         where: { id: userId, adminId, isActive: true, roles: { some: { role: 'SUPER_ADMIN' } } },
-        select: { id: true }
+        select: { id: true, passwordHash: true }
       });
       if (!user) return forbidden(res);
+      if (!await isAdminCredentialCurrent(prisma, secret, user, parsed.data.credentialVersion)) return forbidden(res);
       req.superAdmin = { userId, adminId, role };
       return next();
     } catch (error) { return next(error); }
@@ -1576,14 +1602,15 @@ function authenticateAdmin(prisma: PrismaClient, secret: string) {
     } catch {
       return res.status(401).json({ success: false, error: { code: 'INVALID_TOKEN', message: 'Admin session is invalid or expired' } });
     }
-    const parsed = z.object({ userId: z.string(), adminId: z.string(), role: z.literal('COLLEGE_ADMIN') }).safeParse(decoded);
+    const parsed = z.object({ userId: z.string(), adminId: z.string(), role: z.literal('COLLEGE_ADMIN'), credentialVersion: z.string().regex(/^[a-f0-9]{64}$/).optional() }).safeParse(decoded);
     if (!parsed.success) return forbidden(res);
     try {
       const user = await prisma.user.findFirst({
         where: { id: parsed.data.userId, adminId: parsed.data.adminId, roles: { some: { role: 'COLLEGE_ADMIN' } } },
-        select: { accountStatus: true, isActive: true, adminScopes: { select: { collegeId: true } } }
+        select: { id: true, passwordHash: true, accountStatus: true, isActive: true, adminScopes: { select: { collegeId: true } } }
       });
       if (!user) return forbidden(res);
+      if (!await isAdminCredentialCurrent(prisma, secret, user, parsed.data.credentialVersion)) return forbidden(res);
       if (!hasSingleCollegeScope(user.adminScopes)) {
         return res.status(403).json({ success: false, error: { code: 'COLLEGE_ASSIGNMENT_REQUIRED', message: 'Your College Admin account must be assigned to exactly one college. Contact the Super Admin to correct the assignment.' } });
       }
@@ -1607,6 +1634,15 @@ function authenticateAdmin(prisma: PrismaClient, secret: string) {
       return next();
     } catch (error) { return next(error); }
   };
+}
+
+async function isAdminCredentialCurrent(prisma: PrismaClient, secret: string, user: { id: string; passwordHash: string }, version?: string) {
+  if (version) return adminCredentialMatches(secret, user.passwordHash, version);
+  const reset = await prisma.auditLog.findFirst({
+    where: { entity: 'User', entityId: user.id, action: 'ADMIN_PASSWORD_RESET_COMPLETED' },
+    select: { id: true }
+  });
+  return !reset;
 }
 
 function loadAdmin(prisma: PrismaClient, userId: string) {

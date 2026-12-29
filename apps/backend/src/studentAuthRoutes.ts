@@ -5,7 +5,7 @@ import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import type { NotificationService } from './notifications.js';
-import { issueStudentAccessToken, studentIdSchema } from './studentAuth.js';
+import { issueStudentAccessToken, studentIdSchema, verifyStudentAccessToken } from './studentAuth.js';
 
 export const studentPasswordSchema = z.string().min(8).max(128).regex(/[A-Z]/, 'Password must include an uppercase letter').regex(/[a-z]/, 'Password must include a lowercase letter').regex(/\d/, 'Password must include a number').regex(/[^A-Za-z0-9]/, 'Password must include a special character');
 const loginSchema = z.object({ studentId: studentIdSchema, password: z.string().min(6).max(128) });
@@ -26,6 +26,22 @@ type ChangeClaims = { purpose: 'STUDENT_PASSWORD_CHANGE'; accountId: string; stu
 
 export function createStudentAuthRouter(prisma: PrismaClient, notifications: NotificationService, jwtSecret: string) {
   const router = Router();
+
+  router.get('/session', async (req, res, next) => {
+    const token = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+    const claims = token ? verifyStudentAccessToken(token, jwtSecret) : null;
+    if (!claims) return res.status(401).json({ success: false, error: { code: 'INVALID_SESSION', message: 'Student session is invalid or expired' } });
+    try {
+      const student = await prisma.student.findUnique({
+        where: { studentUid: claims.studentUid },
+        select: { studentUid: true, status: true, account: { select: { mustChangePassword: true } } }
+      });
+      if (!student || student.status === 'DISCONTINUED' || !student.account || student.account.mustChangePassword) {
+        return res.status(403).json({ success: false, error: { code: 'STUDENT_SESSION_UNAVAILABLE', message: 'Student account is not available for sign in' } });
+      }
+      return res.json({ success: true, data: { studentUid: student.studentUid }, message: 'Student session verified' });
+    } catch (error) { return next(error); }
+  });
 
   router.post('/login', async (req, res, next) => {
     const parsed = loginSchema.safeParse(req.body);

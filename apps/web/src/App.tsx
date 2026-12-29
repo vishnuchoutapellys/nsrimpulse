@@ -7,6 +7,8 @@ import { referenceContent } from './referenceContent';
 import { StudentPortal } from './StudentPortal';
 import { StudentLoginPage } from './StudentLoginPage';
 import { SuperAdminPortal } from './SuperAdminPortal';
+import { IdleSessionTimeout } from './IdleSessionTimeout';
+import { SessionRecovery, useRoleSession } from './useRoleSession';
 
 const navItems = [
   { path: '/about', label: 'About Us' },
@@ -18,10 +20,9 @@ const navItems = [
 ];
 
 export function App() {
-  const [studentId, setStudentId] = useState('');
-  const [studentAccessToken, setStudentAccessToken] = useState('');
   const navigate = useNavigate();
   const location = useLocation();
+  const studentSession = useRoleSession('STUDENT', location.pathname === '/student');
 
   useEffect(() => { window.scrollTo(0, 0); }, [location.pathname]);
 
@@ -50,8 +51,7 @@ export function App() {
   }, []);
 
   const authenticateStudent = (id: string, accessToken: string) => {
-    setStudentId(id);
-    setStudentAccessToken(accessToken);
+    studentSession.signIn(accessToken, id);
     navigate('/student');
   };
 
@@ -69,7 +69,14 @@ export function App() {
       </Route>
       <Route path="login" element={<StudentLoginPage onBack={() => navigate('/')} onAdminLogin={() => navigate('/admin')} onAuthenticated={authenticateStudent} />} />
       <Route path="register" element={<Navigate to="/login" replace />} />
-      <Route path="student" element={studentId && studentAccessToken ? <StudentPortal studentId={studentId} accessToken={studentAccessToken} onBack={() => { setStudentId(''); setStudentAccessToken(''); navigate('/login'); }} /> : <Navigate to="/login" replace />} />
+      <Route path="student" element={studentSession.status === 'active' && studentSession.session.studentUid ? (
+        <>
+          <IdleSessionTimeout secondsRemaining={studentSession.secondsRemaining} onTimeout={studentSession.signOut} onStay={studentSession.staySignedIn} />
+          <StudentPortal studentId={studentSession.session.studentUid} accessToken={studentSession.session.token} onBack={() => { studentSession.signOut(); navigate('/login'); }} />
+        </>
+      ) : studentSession.status === 'signed-out' ? <Navigate to="/login" replace /> : (
+        <SessionRecovery message={studentSession.status === 'unavailable' ? studentSession.message : studentSession.status === 'active' ? 'The stored student session is invalid.' : undefined} onRetry={studentSession.retry} onSignOut={studentSession.signOut} />
+      )} />
       <Route path="admin" element={<CollegeAdminPortal onBack={() => navigate('/')} onStudentLogin={() => navigate('/login')} />} />
       <Route path="super-admin" element={<SuperAdminPortal onBack={() => navigate('/')} onStudentLogin={() => navigate('/login')} />} />
       <Route path="*" element={<Navigate to="/" replace />} />

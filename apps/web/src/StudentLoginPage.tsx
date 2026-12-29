@@ -134,11 +134,6 @@ export function StudentLoginPage({ onBack, onAdminLogin, onAuthenticated }: { on
         moveTo('change-password');
       }
       else if (typeof responseData.accessToken === 'string') {
-        // 1. Save directly to browser Local Storage first
-        localStorage.setItem('studentUid', normalizedStudentId);
-        localStorage.setItem('accessToken', responseData.accessToken);
-
-        // 2. Then invoke authentication callback
         onAuthenticated(normalizedStudentId, responseData.accessToken);
       }
     } catch (reason) {
@@ -388,7 +383,7 @@ export function StudentLoginPage({ onBack, onAdminLogin, onAuthenticated }: { on
             </button>
           )}
 
-          <div className="space-y-1">
+          <div className="flex flex-col gap-1">
             <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
               {mode === 'register' ? (
                 <>Create <span className="text-amber-400 italic font-normal">Account.</span></>
@@ -427,7 +422,7 @@ export function StudentLoginPage({ onBack, onAdminLogin, onAuthenticated }: { on
               {regRole === 'STUDENT' ? (
                 <>
                   {/* 1. COLLEGE SELECT */}
-                  <div className="space-y-1">
+                  <div className="flex flex-col gap-1">
                     <label className="text-xs font-medium text-gray-600">Select College</label>
                     <select
                       name="collegeId"
@@ -446,7 +441,7 @@ export function StudentLoginPage({ onBack, onAdminLogin, onAuthenticated }: { on
                   </div>
 
                   {/* 2. BRANCH SELECT */}
-                  <div className="space-y-1">
+                  <div className="flex flex-col gap-1">
                     <label className="text-xs font-medium text-gray-600">Select Branch</label>
                     <select
                       name="branchId"
@@ -585,7 +580,7 @@ function isRecoveryChannels(value: unknown): value is { email: boolean; mobile: 
 
 function AuthField({ name, label, icon, type = 'text', ...props }: { name: string; label: string; icon: JSX.Element; type?: string;[key: string]: unknown }) {
   return (
-    <label className="block space-y-1.5">
+    <label className="flex flex-col gap-1.5">
       <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">{label}</span>
       <div className="relative flex items-center">
         <span className="absolute left-4 text-slate-500">{icon}</span>
@@ -603,7 +598,7 @@ function AuthField({ name, label, icon, type = 'text', ...props }: { name: strin
 
 function PasswordField({ name, label, show, onToggle, autoComplete }: { name: string; label: string; show: boolean; onToggle: () => void; autoComplete: string }) {
   return (
-    <label className="block space-y-1.5">
+    <label className="flex flex-col gap-1.5">
       <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">{label}</span>
       <div className="relative flex items-center">
         <span className="absolute left-4 text-slate-500"><LockKeyhole size={17} /></span>

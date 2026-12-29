@@ -62,6 +62,35 @@ model User {
   roles        UserRole[]
   adminScopes  CollegeAdminScope[]
   auditLogs    AuditLog[]
+  adminResetChallenges AdminPasswordResetChallenge[]
+}
+
+model AdminPasswordResetChallenge {
+  id                  String    @id
+  userId              String?
+  role                RoleName
+  email               String?
+  credentialVersion   String?
+  otpHash             String?
+  expiresAt           DateTime
+  attemptsRemaining   Int       @default(5)
+  verifiedAt          DateTime?
+  resetTokenHash      String?   @unique
+  resetTokenExpiresAt DateTime?
+  consumedAt          DateTime?
+  createdAt           DateTime  @default(now())
+  user                User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([expiresAt])
+}
+
+model AdminRecoveryRateLimit {
+  key       String   @id
+  count     Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
 }
 
 model UserRole {

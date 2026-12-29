@@ -2,6 +2,108 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600;1,700&display=swap');
 @import "./legacy-portal.css";
 
+.fee-report-print-header {
+    display: none;
+}
+
+@media print {
+    .super-admin-workspace--fee-reports {
+        display: block;
+        min-height: 0;
+        background: white;
+        color: black;
+    }
+
+    .super-admin-workspace--fee-reports .portal-app-header,
+    .super-admin-workspace--fee-reports .super-admin-sidebar,
+    .super-admin-workspace--fee-reports .fee-report-controls {
+        display: none !important;
+    }
+
+    .super-admin-workspace--fee-reports .super-admin-layout,
+    .super-admin-workspace--fee-reports .super-admin-content {
+        display: block;
+        padding: 0;
+        background: white;
+    }
+
+    .fee-report-print-header {
+        display: flex;
+        align-items: flex-start;
+        gap: 20px;
+        border-bottom: 1px solid #94a3b8;
+        padding-bottom: 12px;
+    }
+
+    .fee-report-print-header img {
+        width: 100px;
+        height: auto;
+        object-fit: contain;
+    }
+
+    .fee-report-print-header h1 {
+        margin: 0 0 8px;
+        font-size: 16pt;
+        font-weight: 700;
+    }
+
+    .fee-report-print-header p {
+        margin: 2px 0;
+        font-size: 9pt;
+    }
+
+    .fee-report-summary {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 6px;
+        break-inside: avoid;
+    }
+
+    .fee-report-summary > div {
+        padding: 7px;
+        border-radius: 0;
+    }
+
+    .fee-report-summary strong {
+        font-size: 10pt;
+        overflow-wrap: anywhere;
+    }
+
+    .fee-report-table-container,
+    .fee-report-table-scroll {
+        overflow: visible !important;
+    }
+
+    .fee-report-table-container {
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    .fee-report-table-container table {
+        width: 100%;
+        table-layout: fixed;
+        font-size: 8pt;
+    }
+
+    .fee-report-table-container thead {
+        display: table-header-group;
+    }
+
+    .fee-report-table-container tr {
+        break-inside: avoid;
+    }
+
+    .fee-report-table-container th,
+    .fee-report-table-container td {
+        padding: 6px 4px;
+        overflow-wrap: anywhere;
+    }
+
+    .fee-report-print-area {
+        color: black;
+    }
+}
+
 :root {
     --bg-main: #f8fafc;
     --bg-card: #ffffff;
@@ -18,8 +120,19 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    background: Transparent;
+    background: #f8fafc;
     color: #172554;
+    font-family: 'DM Sans', sans-serif;
+}
+
+.api-page-loading {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: #f8fafc;
     font-family: 'DM Sans', sans-serif;
 }
 
@@ -981,11 +1094,190 @@
     font-weight: 600;
 }
 
-.super-admin-form,
-.super-admin-workspace {
+.super-admin-form {
     display: grid;
     gap: 22px;
-    padding: clamp(22px, 5vw, 40px);
+    padding: clamp(22px, 5vw, 20px);
+}
+
+.super-admin-overview-description {
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+@media screen {
+    .super-admin-workspace {
+        display: flex;
+        flex-direction: column;
+        gap: 0;
+        min-width: 0;
+        padding: 0;
+    }
+
+    .super-admin-workspace .portal-app-header {
+        padding-inline: clamp(16px, 2vw, 28px) !important;
+    }
+
+    .super-admin-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        align-items: start;
+        min-width: 0;
+    }
+
+    .super-admin-sidebar,
+    .super-admin-content {
+        grid-column: auto;
+        min-width: 0;
+    }
+
+    .super-admin-sidebar {
+        padding: 16px;
+        border-right: 0;
+        border-bottom: 1px solid #e2e8f0;
+    }
+
+    .super-admin-role {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 6px 12px;
+        padding: 12px 14px;
+        line-height: 1.3;
+    }
+
+    .super-admin-role strong {
+        font-weight: 600;
+    }
+
+    .super-admin-sidebar nav {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 4px;
+        margin-top: 12px;
+    }
+
+    .super-admin-sidebar nav > button {
+        min-width: 0;
+        min-height: 42px;
+        margin: 0;
+        padding: 10px 12px;
+        text-align: left;
+        line-height: 1.35;
+    }
+
+    .super-admin-sidebar nav svg {
+        flex: none;
+    }
+
+    .super-admin-content {
+        padding: clamp(16px, 2vw, 28px);
+    }
+
+    .super-admin-content input,
+    .super-admin-content select,
+    .super-admin-content textarea {
+        min-width: 0;
+        max-width: 100%;
+        font-size: 14px;
+        font-weight: 400;
+    }
+
+    .super-admin-content input::placeholder,
+    .super-admin-content textarea::placeholder {
+        color: #64748b;
+        font-weight: 400;
+        opacity: 1;
+    }
+
+    .super-admin-audit form > label {
+        font-weight: 600;
+    }
+
+    .super-admin-content input:not([type="checkbox"]):not([type="radio"]),
+    .super-admin-content select {
+        min-height: 42px;
+    }
+
+    .super-admin-content input:focus-visible,
+    .super-admin-content select:focus-visible,
+    .super-admin-content textarea:focus-visible,
+    .super-admin-workspace button:focus-visible,
+    .super-admin-table-scroll:focus-visible,
+    .super-admin-content .fee-report-table-scroll:focus-visible {
+        outline: 2px solid #d97706;
+        outline-offset: 2px;
+    }
+
+    .super-admin-table-scroll {
+        max-width: 100%;
+    }
+
+    .super-admin-table-scroll table {
+        min-width: 720px;
+    }
+
+    .super-admin-content table {
+        font-size: 13px;
+        line-height: 1.45;
+    }
+
+    .super-admin-content th,
+    .super-admin-content td {
+        vertical-align: top;
+    }
+
+    .super-admin-content td {
+        overflow-wrap: anywhere;
+    }
+
+    .super-admin-audit thead th {
+        color: #475569;
+        font-size: 11px;
+        letter-spacing: 0.02em;
+    }
+
+    .super-admin-audit tbody tr:hover {
+        background: #f8fafc;
+    }
+
+    .super-admin-content .fee-report-summary > div {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    @media (min-width: 640px) and (max-width: 1023px) {
+        .super-admin-sidebar nav {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+
+    @media (min-width: 1024px) {
+        .super-admin-layout {
+            grid-template-columns: 252px minmax(0, 1fr);
+            align-items: stretch;
+        }
+
+        .super-admin-sidebar {
+            border-right: 1px solid #e2e8f0;
+            border-bottom: 0;
+        }
+
+        .super-admin-sidebar nav {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
+    @media (max-width: 480px) {
+        .super-admin-workspace .portal-app-header {
+            padding-inline: 12px !important;
+        }
+
+        .super-admin-workspace .portal-app-logo {
+            width: 120px !important;
+        }
+    }
 }
 
 .super-admin-heading {
@@ -1217,6 +1509,19 @@
 .auth-page input:focus {
     border-color: #2563eb !important;
     box-shadow: 0 0 0 3px rgb(37 99 235 / 12%);
+}
+
+.admin-recovery-input,
+.auth-page .admin-recovery-input {
+    color: #475569 !important;
+    font-weight: 400;
+}
+
+.admin-recovery-input::placeholder,
+.auth-page .admin-recovery-input::placeholder {
+    color: #64748b !important;
+    font-weight: 400;
+    opacity: 1;
 }
 
 .auth-page button:focus-visible,
@@ -1916,5 +2221,112 @@
 
     .campus-carousel img {
         transition: none;
+    }
+}
+
+.admin-portal .admin-nav {
+    background: #fff;
+    color: #1e293b;
+    border-right: 1px solid #dfe7f1;
+}
+
+.admin-portal .admin-nav > div {
+    border-color: #e2e8f0;
+}
+
+.admin-portal .admin-nav strong {
+    color: #0f172a;
+}
+
+.admin-portal .admin-nav small {
+    color: #64748b;
+}
+
+.admin-portal .admin-nav nav button {
+    color: #475569;
+}
+
+.admin-portal .admin-nav nav button:hover {
+    background: #f1f5f9;
+    color: #1e3a5f;
+}
+
+.admin-portal .admin-nav nav button.active,
+.admin-portal .admin-nav nav button.active:hover {
+    background: #e8f0fb;
+    color: #1e40af;
+}
+
+.admin-data-card {
+    border: 1px solid #dfe7f1;
+    background: #fff;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, .04);
+}
+
+.admin-data-table {
+    color: #334155;
+    border-collapse: collapse;
+}
+
+.admin-data-table thead {
+    background: #f3f6fa;
+    color: #475569;
+    border-bottom: 1px solid #dfe7f1;
+}
+
+.admin-data-table tbody tr + tr {
+    border-top: 1px solid #e8edf3;
+}
+
+.admin-data-table tbody tr:hover {
+    background: #f8fafc;
+}
+
+.admin-primary-action {
+    background: #1e40af;
+    color: #fff;
+}
+
+.admin-primary-action:hover:not(:disabled) {
+    background: #1e3a8a;
+}
+
+.admin-secondary-action {
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: #1e3a5f;
+}
+
+.admin-secondary-action:hover:not(:disabled) {
+    background: #f1f5f9;
+}
+
+.admin-report-heading,
+.admin-report-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.admin-report-heading {
+    justify-content: space-between;
+}
+
+@media (max-width: 800px) {
+    .admin-portal .admin-nav {
+        border-right: 0;
+    }
+}
+
+:where(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus {
+    outline: 2px solid #b45309 !important;
+    outline-offset: -2px !important;
+    box-shadow: none !important;
+}
+
+@media (forced-colors: active) {
+    :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus {
+        outline-color: Highlight !important;
     }
 }

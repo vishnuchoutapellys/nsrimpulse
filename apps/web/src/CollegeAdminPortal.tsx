@@ -18,8 +18,11 @@ import { FormEvent, InputHTMLAttributes, useEffect, useState } from "react";
 import nsrLogo from "../../assets/nsrLogo.png";
 import { apiBase } from "./api";
 import { IdleSessionTimeout } from "./IdleSessionTimeout";
+import { SessionRecovery, useRoleSession } from "./useRoleSession";
 import { formatINR } from "./money";
 import { getIstGreeting } from "./timeGreeting";
+import { AdminPasswordRecovery } from "./AdminPasswordRecovery";
+import { PageLoading } from "./ApiLoadingOverlay";
 
 type AdminView =
   | "dashboard"
@@ -125,22 +128,24 @@ export function CollegeAdminPortal({
   onBack: () => void;
   onStudentLogin: () => void;
 }) {
-  const [token, setToken] = useState("");
-  return token ? (
+  const session = useRoleSession("COLLEGE_ADMIN");
+  return session.status === "active" ? (
     <>
-      <IdleSessionTimeout onTimeout={() => setToken("")} />
+      <IdleSessionTimeout secondsRemaining={session.secondsRemaining} onTimeout={session.signOut} onStay={session.staySignedIn} />
       <AdminWorkspace
-        token={token}
-        onLogout={() => setToken("")}
+        token={session.session.token}
+        onLogout={session.signOut}
         onBack={onBack}
       />
     </>
-  ) : (
+  ) : session.status === "signed-out" ? (
     <AdminLogin
-      onAuthenticated={setToken}
+      onAuthenticated={session.signIn}
       onBack={onBack}
       onStudentLogin={onStudentLogin}
     />
+  ) : (
+    <SessionRecovery message={session.status === "unavailable" ? session.message : undefined} onRetry={session.retry} onSignOut={session.signOut} />
   );
 }
 
@@ -156,6 +161,8 @@ function AdminLogin({
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [recovering, setRecovering] = useState(false);
+  const [notice, setNotice] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -265,6 +272,7 @@ function AdminLogin({
             </button>
           </div>
 
+          {recovering ? <AdminPasswordRecovery role="admin" onBack={(message) => { setRecovering(false); setError(""); setNotice(message ?? ""); }} /> : <>
           <div className="space-y-2">
             <h1 className="text-3xl font-bold text-white tracking-tight">
               College{" "}
@@ -276,7 +284,7 @@ function AdminLogin({
           </div>
 
           <form onSubmit={submit} className="space-y-5">
-            <label className="block space-y-2">
+            <label className="flex flex-col gap-2">
               <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">
                 Admin ID
               </span>
@@ -293,7 +301,7 @@ function AdminLogin({
                 />
               </div>
             </label>
-            <label className="block space-y-2">
+            <label className="flex flex-col gap-2">
               <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">
                 Password
               </span>
@@ -319,6 +327,7 @@ function AdminLogin({
               </div>
             </label>
 
+            {notice && <p role="status" className="text-sm text-emerald-400">{notice}</p>}
             {error && (
               <div
                 className="p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-medium"
@@ -334,7 +343,9 @@ function AdminLogin({
             >
               Sign in as College Admin
             </button>
+            <button type="button" onClick={() => { setRecovering(true); setNotice(""); setError(""); }} className="text-sm text-amber-400 hover:underline">Forgot Password?</button>
           </form>
+          </>}
 
           <p className="text-xs text-slate-400 pt-2 border-t border-slate-800/60">
             Demo ID: <strong className="text-amber-400 font-mono">NSRADMIN-001</strong>
@@ -366,23 +377,30 @@ function AdminWorkspace({
   const [context, setContext] = useState<AdminContext | null>(null);
   const [view, setView] = useState<AdminView>("dashboard");
   const [error, setError] = useState("");
+  const [contextAttempt, setContextAttempt] = useState(0);
   useEffect(() => {
+    let cancelled = false;
+    setError("");
     adminFetch<AdminContext>("/context", token)
-      .then(setContext)
-      .catch((reason) => setError(reason.message));
-  }, [token]);
+      .then((result) => { if (!cancelled) setContext(result); })
+      .catch((reason: unknown) => { if (!cancelled) setError(reason instanceof Error ? reason.message : "Unable to load College Admin context."); });
+    return () => { cancelled = true; };
+  }, [token, contextAttempt]);
   if (error)
     return (
       <main className="portal-state">
         <h1>Admin portal unavailable</h1>
         <p>{error}</p>
+        <button className="primary-button" onClick={() => setContextAttempt(attempt => attempt + 1)}>
+          Retry
+        </button>
         <button className="primary-button" onClick={onLogout}>
           Sign in again
         </button>
       </main>
     );
   if (!context)
-    return <main className="portal-state" aria-busy="true" />;
+    return <PageLoading message="Loading College Admin..." />;
   return (
     <main
       className={`admin-portal ${view === "dashboard" ? "admin-overview-mode" : ""}`}
@@ -665,15 +683,15 @@ function PendingApprovals({ token }: { token: string }) {
         <h1>Pending Student Approvals</h1>
         <p>Review registrations and assign the Super Admin-configured fee for the student course and year.</p>
       </div>
-      {error && <p role="alert" className="text-sm text-red-300 bg-red-950/40 border border-red-800 rounded-xl p-3">{error}</p>}
+      {error && <p role="alert" className="admin-form-error">{error}</p>}
       {loading ? null : pendingList.length === 0 ? (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-12 text-center">
-          <p className="text-slate-400 font-medium">No pending student registrations in your queue.</p>
+        <div className="admin-data-card rounded-2xl p-12 text-center">
+          <p className="text-slate-600 font-medium">No pending student registrations in your queue.</p>
         </div>
       ) : (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-          <table className="w-full text-left text-sm text-slate-300">
-            <thead className="bg-slate-950 text-slate-400 uppercase text-xs font-semibold tracking-wider border-b border-slate-800">
+        <div className="admin-data-card rounded-2xl overflow-x-auto">
+          <table className="admin-data-table w-full min-w-[700px] text-left text-sm">
+            <thead className="uppercase text-xs font-semibold tracking-wider">
               <tr>
                 <th className="px-6 py-4">Student ID & Name</th>
                 <th className="px-6 py-4">Course / Branch</th>
@@ -682,11 +700,11 @@ function PendingApprovals({ token }: { token: string }) {
                 <th className="px-6 py-4 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody>
               {pendingList.map((student) => (
-                <tr key={student.id} className="hover:bg-slate-800/40 transition-colors">
+                <tr key={student.id}>
                   <td className="px-6 py-4">
-                    <div className="font-bold text-white">{student.name}</div>
+                    <div className="font-bold text-slate-900">{student.name}</div>
                     <div className="student-id-highlight mt-1">{student.studentUid}</div>
                   </td>
                   <td className="px-6 py-4">
@@ -694,24 +712,24 @@ function PendingApprovals({ token }: { token: string }) {
                     <div className="text-xs text-slate-500">{student.branch?.name}</div>
                   </td>
                   <td className="px-6 py-4">
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/10 border border-amber-500/20 text-amber-400">{student.status}</span>
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 border border-amber-200 text-amber-800">{student.status}</span>
                   </td>
                   <td className="px-6 py-4">
                     {student.feeOptions?.length ? (
                       <select
                         value={feeSelections[student.studentUid] ?? ""}
                         onChange={(event) => setFeeSelections((current) => ({ ...current, [student.studentUid]: event.target.value }))}
-                        className="w-full rounded-lg bg-slate-950 border border-slate-700 px-2 py-2 text-xs text-white"
+                        className="w-full rounded-lg bg-white border border-slate-300 px-2 py-2 text-xs text-slate-800"
                       >
                         {student.feeOptions.map((fee: any) => <option key={fee.id} value={fee.id}>{fee.academicYear} - INR {formatINR(Number(fee.totalAmount))}</option>)}
                       </select>
-                    ) : <span className="text-xs text-rose-300">Master fee not configured</span>}
+                    ) : <span className="text-xs text-rose-700">Master fee not configured</span>}
                   </td>
                   <td className="px-6 py-4 text-right">
                     <button
                       onClick={() => handleApprove(student.studentUid)}
                       disabled={processingUid === student.studentUid || !student.feeOptions?.length}
-                      className="bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2 rounded-xl text-xs font-bold transition disabled:opacity-50"
+                      className="admin-primary-action px-4 py-2 rounded-xl text-xs font-bold transition disabled:opacity-50"
                     >
                       Approve & Assign Fees
                     </button>
@@ -725,28 +743,28 @@ function PendingApprovals({ token }: { token: string }) {
       <section className="space-y-4">
         <div>
           <p className="eyebrow">POCKET MONEY</p>
-          <h2 className="text-xl font-bold text-white">Pocket Money Withdrawal Requests</h2>
-          <p className="text-sm text-slate-400">Review withdrawal requests for students in your college.</p>
+          <h2 className="text-xl font-bold text-slate-900">Pocket Money Withdrawal Requests</h2>
+          <p className="text-sm text-slate-600">Review withdrawal requests for students in your college.</p>
         </div>
-        {withdrawalError && <p role="alert" className="text-sm text-red-300 bg-red-950/40 border border-red-800 rounded-xl p-3">{withdrawalError}</p>}
+        {withdrawalError && <p role="alert" className="admin-form-error">{withdrawalError}</p>}
         {withdrawals.filter((item) => item.status === "PENDING").length === 0 ? (
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-sm text-slate-400">No pending pocket money requests.</div>
+          <div className="admin-data-card rounded-2xl p-6 text-sm text-slate-600">No pending pocket money requests.</div>
         ) : (
-          <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900">
-            <table className="w-full text-left text-sm text-slate-300">
-              <thead className="bg-slate-950 text-xs uppercase text-slate-400">
+          <div className="admin-data-card overflow-x-auto rounded-2xl">
+            <table className="admin-data-table w-full min-w-[700px] text-left text-sm">
+              <thead className="text-xs uppercase">
                 <tr><th className="px-4 py-3">Student / Request</th><th className="px-4 py-3">Requested</th><th className="px-4 py-3">Remark</th><th className="px-4 py-3">Approved Amount</th><th className="px-4 py-3">Action</th></tr>
               </thead>
-              <tbody className="divide-y divide-slate-800">
+              <tbody>
                 {withdrawals.filter((item) => item.status === "PENDING").map((item) => (
                   <tr key={item.id}>
-                    <td className="px-4 py-3"><strong className="block text-white">{item.student.name}</strong><span className="text-xs text-slate-400">{item.student.studentUid}</span><span className="block text-xs text-slate-500">{new Date(item.requestedAt).toLocaleString("en-IN", { weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" })}</span></td>
+                    <td className="px-4 py-3"><strong className="block text-slate-900">{item.student.name}</strong><span className="text-xs text-slate-600">{item.student.studentUid}</span><span className="block text-xs text-slate-500">{new Date(item.requestedAt).toLocaleString("en-IN", { weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" })}</span></td>
                     <td className="px-4 py-3">₹{formatINR(Number(item.requestedAmount))}</td>
                     <td className="px-4 py-3">{item.remark}</td>
-                    <td className="px-4 py-3"><input type="number" min="1" max={item.requestedAmount} step="1" value={approvedAmounts[item.id] ?? item.requestedAmount} onChange={(event) => setApprovedAmounts((current) => ({ ...current, [item.id]: event.target.value }))} className="w-32 rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-white" aria-label={`Approved amount for ${item.student.name}`} /></td>
+                    <td className="px-4 py-3"><input type="number" min="1" max={item.requestedAmount} step="1" value={approvedAmounts[item.id] ?? item.requestedAmount} onChange={(event) => setApprovedAmounts((current) => ({ ...current, [item.id]: event.target.value }))} className="w-32 rounded-lg border border-slate-300 bg-white px-2 py-2 text-slate-900" aria-label={`Approved amount for ${item.student.name}`} /></td>
                     <td className="space-x-2 px-4 py-3">
-                      <button disabled={processingUid === item.id} onClick={() => void reviewWithdrawal(item.id, "approve")} className="rounded-lg bg-emerald-500 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">Approve & Receipt</button>
-                      <button disabled={processingUid === item.id} onClick={() => void reviewWithdrawal(item.id, "reject")} className="rounded-lg bg-red-900 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Reject</button>
+                      <button disabled={processingUid === item.id} onClick={() => void reviewWithdrawal(item.id, "approve")} className="admin-primary-action rounded-lg px-3 py-2 text-xs font-bold disabled:opacity-50">Approve & Receipt</button>
+                      <button disabled={processingUid === item.id} onClick={() => void reviewWithdrawal(item.id, "reject")} className="rounded-lg bg-red-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Reject</button>
                     </td>
                   </tr>
                 ))}
@@ -756,14 +774,14 @@ function PendingApprovals({ token }: { token: string }) {
         )}
         {withdrawals.filter((item) => item.status === "APPROVED").length > 0 && (
           <div className="space-y-2">
-            <h3 className="font-bold text-white">Approved receipts</h3>
+            <h3 className="font-bold text-slate-900">Approved receipts</h3>
             {withdrawals.filter((item) => item.status === "APPROVED").map((item) => (
-              <article key={item.id} className="rounded-xl border border-slate-800 bg-slate-900 p-4 text-xs text-slate-300">
-                <strong className="text-white">{item.student.name} · {item.student.studentUid}</strong>
+              <article key={item.id} className="admin-data-card rounded-xl p-4 text-xs text-slate-700">
+                <strong className="text-slate-900">{item.student.name} · {item.student.studentUid}</strong>
                 <p>{item.remark}</p>
                 <p>Receipt: {item.receiptNumber}</p>
                 <p>Requested ₹{formatINR(Number(item.requestedAmount))} · Approved ₹{formatINR(Number(item.approvedAmount))}</p>
-                <p>Transaction: {item.transactionNumber}</p>
+                <p>Transaction: <span className="uppercase">{item.transactionNumber}</span></p>
                 <p>Requested {new Date(item.requestedAt).toLocaleString("en-IN", { weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" })} · Approved {item.approvedAt ? new Date(item.approvedAt).toLocaleString("en-IN", { weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }) : "—"}</p>
               </article>
             ))}
@@ -843,12 +861,12 @@ function StudentSearch({
       </div>
 
       <form
-        className="bg-slate-900 p-6 rounded-2xl border border-slate-800 space-y-4 mb-6"
+        className="admin-data-card p-6 rounded-2xl space-y-4 mb-6"
         onSubmit={performFilterSearch}
       >
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
-            <label className="text-xs font-semibold text-slate-400 block mb-1">
+            <label className="text-xs font-semibold text-slate-700 block mb-1">
               Search Term (Name or ID)
             </label>
             <div className="relative">
@@ -857,7 +875,7 @@ function StudentSearch({
                 size={16}
               />
               <input
-                className="w-full bg-slate-950 border border-slate-800 text-white rounded-xl pl-9 pr-4 py-2.5 text-sm focus:border-amber-500 focus:outline-none"
+                className="w-full bg-white border border-slate-300 text-slate-900 rounded-xl pl-9 pr-4 py-2.5 text-sm focus:border-blue-700 focus:outline-none"
                 value={studentId}
                 onChange={(e) => setStudentId(e.target.value)}
                 placeholder="e.g. Ramesh or 5540464"
@@ -866,11 +884,11 @@ function StudentSearch({
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-slate-400 block mb-1">
+            <label className="text-xs font-semibold text-slate-700 block mb-1">
               Course
             </label>
             <select
-              className="w-full bg-slate-950 border border-slate-800 text-white rounded-xl px-4 py-2.5 text-sm focus:border-amber-500 focus:outline-none"
+              className="w-full bg-white border border-slate-300 text-slate-900 rounded-xl px-4 py-2.5 text-sm focus:border-blue-700 focus:outline-none"
               value={selectedCourse}
               onChange={(e) => setSelectedCourse(e.target.value)}
             >
@@ -886,7 +904,7 @@ function StudentSearch({
           <div className="flex items-end">
             <button
               type="submit"
-              className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 px-4 rounded-xl text-sm transition disabled:opacity-50"
+              className="admin-primary-action w-full font-bold py-2.5 px-4 rounded-xl text-sm transition disabled:opacity-50"
               disabled={busy}
             >
               Apply Filters
@@ -904,9 +922,9 @@ function StudentSearch({
       )}
 
       {searchResults.length > 0 && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden mb-6">
-          <table className="w-full text-left text-sm text-slate-300">
-            <thead className="bg-slate-950 text-slate-400 uppercase text-xs font-semibold tracking-wider border-b border-slate-800">
+        <div className="admin-data-card rounded-2xl overflow-x-auto mb-6">
+          <table className="admin-data-table w-full min-w-[600px] text-left text-sm">
+            <thead className="uppercase text-xs font-semibold tracking-wider">
               <tr>
                 <th className="px-6 py-4">Student ID & Name</th>
                 <th className="px-6 py-4">Course</th>
@@ -914,14 +932,13 @@ function StudentSearch({
                 <th className="px-6 py-4 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody>
               {searchResults.map((st) => (
                 <tr
                   key={st.id}
-                  className="hover:bg-slate-800/40 transition-colors"
                 >
                   <td className="px-6 py-4">
-                    <div className="font-bold text-white">
+                    <div className="font-bold text-slate-900">
                       {st.name}
                     </div>
                     <div className="student-id-highlight mt-1">
@@ -930,14 +947,14 @@ function StudentSearch({
                   </td>
                   <td className="px-6 py-4">{st.course?.name || "N/A"}</td>
                   <td className="px-6 py-4">
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 border border-emerald-200 text-emerald-800">
                       {st.status}
                     </span>
                   </td>
                   <td className="px-6 py-4 text-right">
                     <button
                       onClick={() => loadStudent(st.studentUid)}
-                      className="bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded-lg text-xs font-medium transition"
+                      className="admin-secondary-action px-3 py-1.5 rounded-lg text-xs font-medium transition"
                     >
                       View Record
                     </button>
@@ -1033,24 +1050,24 @@ function FeeReports({
 
   return (
     <div className="space-y-6">
-      <div className="admin-page-heading compact flex justify-between items-center">
+      <div className="admin-page-heading compact admin-report-heading">
         <div>
           <p className="eyebrow">FINANCIAL INSIGHTS</p>
           <h1>Fee Collection Reports</h1>
           <p>Trace daily, weekly, and course-wise fee transactions.</p>
         </div>
-        <div className="flex gap-3">
+        <div className="admin-report-actions">
           <button
             onClick={sendDueReminders}
             disabled={reminderBusy}
-            className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition"
+            className="admin-primary-action flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition disabled:opacity-50"
           >
             <Bell size={15} />{" "}
             Send Fee Due Reminders
           </button>
           <button
             onClick={exportCSV}
-            className="flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2.5 rounded-xl text-xs font-bold transition"
+            className="admin-secondary-action flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition"
           >
             <Download size={15} /> Export CSV
           </button>
@@ -1060,13 +1077,13 @@ function FeeReports({
       {error && <p role="alert" className="admin-form-error">{error}</p>}
 
       {loading || error ? null : reports.length === 0 ? (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-12 text-center text-slate-400">
+        <div className="admin-data-card rounded-2xl p-12 text-center text-slate-600">
           No fee payment allocations recorded yet.
         </div>
       ) : (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-          <table className="w-full text-left text-sm text-slate-300">
-            <thead className="bg-slate-950 text-slate-400 uppercase text-xs font-semibold tracking-wider border-b border-slate-800">
+        <div className="admin-data-card rounded-2xl overflow-x-auto">
+          <table className="admin-data-table w-full min-w-[620px] text-left text-sm">
+            <thead className="uppercase text-xs font-semibold tracking-wider">
               <tr>
                 <th className="px-6 py-4">Transaction ID</th>
                 <th className="px-6 py-4">Student</th>
@@ -1074,29 +1091,28 @@ function FeeReports({
                 <th className="px-6 py-4">Date</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody>
               {reports.map((row: any) => {
                 const student = row.installment?.feeAssignment?.student;
                 return (
                   <tr
                     key={`${row.paymentId}-${row.installmentId}`}
-                    className="hover:bg-slate-800/40 transition-colors"
                   >
-                    <td className="px-6 py-4 font-mono text-xs text-amber-400">
+                    <td className="px-6 py-4 font-mono text-xs text-blue-800 uppercase">
                       {row.paymentId}
                     </td>
                     <td className="px-6 py-4">
-                      <div className="font-bold text-white">
+                      <div className="font-bold text-slate-900">
                         {student?.name}
                       </div>
                       <div className="student-id-highlight mt-1">
                         {student?.studentUid}
                       </div>
                     </td>
-                    <td className="px-6 py-4 font-bold text-emerald-400">
+                    <td className="px-6 py-4 font-bold text-emerald-700">
                       ₹{formatINR(Number(row.amount))}
                     </td>
-                    <td className="px-6 py-4 text-slate-400 text-xs">
+                    <td className="px-6 py-4 text-slate-600 text-xs">
                       {row.payment?.createdAt
                         ? new Date(row.payment.createdAt).toLocaleDateString()
                         : "N/A"}
@@ -1656,7 +1672,7 @@ function StudentDetails({
                 </small>
               </span>
               <span>
-                <b>{payment.reference}</b>
+                <b className="uppercase">{payment.reference}</b>
                 <small>{payment.receiptNumber ?? "Receipt pending"}</small>
               </span>
             </div>
@@ -1796,7 +1812,7 @@ function OfflinePaymentCard({
           <div>
             <strong>₹{formatINR(result.amount)} recorded</strong>
             <p>
-              {result.receiptNumber} · {result.transactionNumber}
+              {result.receiptNumber} · <span className="uppercase">{result.transactionNumber}</span>
             </p>
             <p>Fee collected by {result.feeCollectedBy}</p>
           </div>

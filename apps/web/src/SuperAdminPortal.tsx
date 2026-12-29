@@ -11,6 +11,7 @@ import {
   LogOut,
   Pencil,
   Plus,
+  Printer,
   ShieldCheck as SearchIcon,
   ShieldCheck,
   Trash2,
@@ -24,8 +25,12 @@ import { apiBase } from "./api";
 import { IdleSessionTimeout } from "./IdleSessionTimeout";
 import { formatINR } from "./money";
 import { SuperAdminOverview as SuperAdminAnalyticsOverview } from "./SuperAdminOverview";
+import { AuditLogs } from "./AuditLogs";
+import { SessionRecovery, useRoleSession } from "./useRoleSession";
+import { AdminPasswordRecovery } from "./AdminPasswordRecovery";
+import { PageLoading } from "./ApiLoadingOverlay";
 
-type SuperAdminView = "dashboard" | "admins" | "search" | "reports" | "fees";
+type SuperAdminView = "dashboard" | "admins" | "search" | "reports" | "fees" | "audit" | "backup";
 type SuperAdminContext = {
   superAdmin: { id: string; email: string; adminId: string };
   colleges: Array<{ id: string; name: string; branches: Array<{ id: string; name: string }> }>;
@@ -53,6 +58,42 @@ type SuperAdminOverviewData = {
   studentsByStatus: Array<{ status: string; studentCount: number }>;
 };
 
+type FeeReportData = {
+  summary: {
+    totalStudents: number;
+    totalAssignedAmount: number;
+    totalBookDhobiFee: number;
+    totalDiscountsGiven: number;
+    totalNetPayable: number;
+  };
+  records: Array<{
+    id: string;
+    studentName: string;
+    studentUid: string;
+    collegeName: string;
+    branchName: string;
+    courseName: string;
+    academicYear: string;
+    baseAmount: number;
+    studentDiscountTotal: number;
+    netPayable: number;
+  }>;
+};
+
+export function getFeeReportFilterLabels(
+  colleges: SuperAdminContext["colleges"],
+  collegeId: string,
+  branchId: string,
+  academicYear: string,
+) {
+  const college = colleges.find(item => item.id === collegeId);
+  return {
+    college: collegeId ? college?.name ?? collegeId : "All",
+    branch: branchId ? college?.branches.find(item => item.id === branchId)?.name ?? branchId : "All",
+    academicYear: academicYear || "All",
+  };
+}
+
 export function SuperAdminPortal({
   onBack = () => { },
   onStudentLogin = () => { },
@@ -60,14 +101,16 @@ export function SuperAdminPortal({
   onBack?: () => void;
   onStudentLogin?: () => void;
 }) {
-  const [token, setToken] = useState("");
-  return token ? (
+  const session = useRoleSession("SUPER_ADMIN");
+  return session.status === "active" ? (
     <>
-      <IdleSessionTimeout onTimeout={() => setToken("")} />
-      <SuperAdminWorkspace token={token} onLogout={() => setToken("")} onBack={onBack} />
+      <IdleSessionTimeout secondsRemaining={session.secondsRemaining} onTimeout={session.signOut} onStay={session.staySignedIn} />
+      <SuperAdminWorkspace token={session.session.token} onLogout={session.signOut} onBack={onBack} />
     </>
+  ) : session.status === "signed-out" ? (
+    <SuperAdminLogin onAuthenticated={session.signIn} onBack={onBack} onStudentLogin={onStudentLogin} />
   ) : (
-    <SuperAdminLogin onAuthenticated={setToken} onBack={onBack} onStudentLogin={onStudentLogin} />
+    <SessionRecovery message={session.status === "unavailable" ? session.message : undefined} onRetry={session.retry} onSignOut={session.signOut} />
   );
 }
 
@@ -82,6 +125,8 @@ function SuperAdminLogin({
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [recovering, setRecovering] = useState(false);
+  const [notice, setNotice] = useState("");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -134,6 +179,7 @@ function SuperAdminLogin({
         </section>
 
         <section className="md:col-span-7 p-8 space-y-6 flex flex-col justify-center">
+          {recovering ? <AdminPasswordRecovery role="super-admin" onBack={(message) => { setRecovering(false); setError(""); setNotice(message ?? ""); }} /> : <>
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Sign in</h1>
             <p className="text-xs text-slate-500 mt-1">Authorized master credentials required.</p>
@@ -173,6 +219,7 @@ function SuperAdminLogin({
               </div>
             </div>
 
+            {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
             {error && <p className="text-xs font-medium text-red-600 bg-red-50 p-3 rounded-xl border border-red-200">{error}</p>}
 
             <button
@@ -181,7 +228,9 @@ function SuperAdminLogin({
             >
               Sign in as Super Admin
             </button>
+            <button type="button" onClick={() => { setRecovering(true); setNotice(""); setError(""); }} className="text-sm text-amber-700 hover:underline">Forgot Password?</button>
           </form>
+          </>}
         </section>
       </main>
     </div>
@@ -221,27 +270,26 @@ function SuperAdminWorkspace({
     void loadContext();
   }, [token]);
 
+  if (!context && !contextError)
+    return <PageLoading message="Loading Super Admin..." />;
+
   if (!context)
     return (
       <main className="min-h-screen bg-[#F8F9FA] flex items-center justify-center p-6">
-        <section className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-sm" aria-busy={!contextError}>
-          {contextError ? (
-            <>
-              <h1 className="text-lg font-bold text-slate-900">Unable to load Super Admin</h1>
-              <p role="alert" className="mt-2 text-sm text-red-700">{contextError}</p>
-              <p className="mt-3 text-xs text-slate-500">If the server reports a database schema error, apply the pending Prisma migrations and restart the backend.</p>
-              <div className="mt-5 flex gap-3">
-                <button onClick={() => void loadContext()} className="rounded-xl bg-amber-500 px-4 py-2 text-sm font-bold text-white">Retry</button>
-                <button onClick={onLogout} className="rounded-xl bg-slate-100 px-4 py-2 text-sm font-bold text-slate-700">Sign out</button>
-              </div>
-            </>
-          ) : <p className="text-sm text-slate-500">Loading Super Admin...</p>}
+        <section className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h1 className="text-lg font-bold text-slate-900">Unable to load Super Admin</h1>
+          <p role="alert" className="mt-2 text-sm text-red-700">{contextError}</p>
+          <p className="mt-3 text-xs text-slate-500">Try again shortly. If the problem persists, check the backend logs and database connection.</p>
+          <div className="mt-5 flex gap-3">
+            <button onClick={() => void loadContext()} className="rounded-xl bg-amber-500 px-4 py-2 text-sm font-bold text-white">Retry</button>
+            <button onClick={onLogout} className="rounded-xl bg-slate-100 px-4 py-2 text-sm font-bold text-slate-700">Sign out</button>
+          </div>
         </section>
       </main>
     );
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] text-slate-800 flex flex-col font-sans">
+    <div className={`super-admin-workspace ${view === "reports" ? "super-admin-workspace--fee-reports" : ""} min-h-screen bg-[#F8F9FA] text-slate-800 flex flex-col font-sans`}>
       <header className="portal-app-header h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between sticky top-0 z-50">
         <button onClick={() => setView("dashboard")} className="portal-app-brand flex items-center gap-2" aria-label="Go to Super Admin overview">
           <img className="portal-app-logo" src={nsrLogo} alt="NSR Impulse Educational Institutions" />
@@ -259,9 +307,9 @@ function SuperAdminWorkspace({
         </div>
       </header>
 
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12">
-        <aside className="lg:col-span-3 bg-white border-r border-slate-200 p-6 space-y-6">
-          <div className="p-4 rounded-2xl bg-amber-500/5 border border-amber-500/10">
+      <div className="super-admin-layout flex-1 grid grid-cols-1 lg:grid-cols-12">
+        <aside className="super-admin-sidebar lg:col-span-3 bg-white border-r border-slate-200 p-6 space-y-6">
+          <div className="super-admin-role p-4 rounded-2xl bg-amber-500/5 border border-amber-500/10">
             <span className="text-[10px] font-bold text-amber-700 uppercase tracking-wider block">Role</span>
             <strong className="text-slate-900 text-sm font-bold">Super Administrator</strong>
           </div>
@@ -269,6 +317,7 @@ function SuperAdminWorkspace({
           <nav className="space-y-1">
             <button
               onClick={() => setView("dashboard")}
+              aria-current={view === "dashboard" ? "page" : undefined}
               className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-bold transition ${view === "dashboard" ? "bg-amber-500 text-white shadow-md shadow-amber-500/20" : "text-slate-600 hover:bg-slate-50"
                 }`}
             >
@@ -276,6 +325,7 @@ function SuperAdminWorkspace({
             </button>
             <button
               onClick={() => setView("admins")}
+              aria-current={view === "admins" ? "page" : undefined}
               className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-bold transition ${view === "admins" ? "bg-amber-500 text-white shadow-md shadow-amber-500/20" : "text-slate-600 hover:bg-slate-50"
                 }`}
             >
@@ -283,6 +333,7 @@ function SuperAdminWorkspace({
             </button>
             <button
               onClick={() => setView("search")}
+              aria-current={view === "search" ? "page" : undefined}
               className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-bold transition ${view === "search" ? "bg-amber-500 text-white shadow-md shadow-amber-500/20" : "text-slate-600 hover:bg-slate-50"
                 }`}
             >
@@ -290,6 +341,7 @@ function SuperAdminWorkspace({
             </button>
             <button
               onClick={() => setView("reports")}
+              aria-current={view === "reports" ? "page" : undefined}
               className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-bold transition ${view === "reports" ? "bg-amber-500 text-white shadow-md shadow-amber-500/20" : "text-slate-600 hover:bg-slate-50"
                 }`}
             >
@@ -297,20 +349,44 @@ function SuperAdminWorkspace({
             </button>
             <button
               onClick={() => setView("fees")}
+              aria-current={view === "fees" ? "page" : undefined}
               className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-bold transition ${view === "fees" ? "bg-amber-500 text-white shadow-md shadow-amber-500/20" : "text-slate-600 hover:bg-slate-50"
                 }`}
             >
               <BookOpen size={16} /> Student Discounts
             </button>
+            <button
+              onClick={() => setView("audit")}
+              aria-current={view === "audit" ? "page" : undefined}
+              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-bold transition ${view === "audit" ? "bg-amber-500 text-white shadow-md shadow-amber-500/20" : "text-slate-600 hover:bg-slate-50"}`}
+            >
+              <ShieldCheck size={16} /> Audit Logs
+            </button>
+            <button
+              onClick={() => setView("backup")}
+              aria-current={view === "backup" ? "page" : undefined}
+              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-bold transition ${view === "backup" ? "bg-amber-500 text-white shadow-md shadow-amber-500/20" : "text-slate-600 hover:bg-slate-50"}`}
+            >
+              <Download size={16} /> Database Backup
+            </button>
           </nav>
         </aside>
 
-        <main className="lg:col-span-9 p-8 bg-[#F8F9FA] space-y-6">
+        <main className="super-admin-content lg:col-span-9 p-8 bg-[#F8F9FA] space-y-6">
           {view === "dashboard" && <SuperAdminAnalyticsOverview token={token} context={context} />}
           {view === "admins" && <ManageAdmins token={token} context={context} onRefresh={loadContext} />}
           {view === "search" && <GlobalStudentSearch token={token} context={context} />}
           {view === "fees" && <StudentFeeGovernance token={token} context={context} onRefresh={loadContext} />}
           {view === "reports" && <SystemFeeReports token={token} context={context} />}
+          {view === "audit" && <AuditLogs token={token} colleges={context.colleges} />}
+          {view === "backup" && (
+            <section className="bg-white border border-slate-200 rounded-3xl p-6 space-y-3">
+              <h2 className="text-lg font-bold text-slate-900">Database Backup</h2>
+              <p className="text-sm font-semibold text-amber-700">Backup integration is not configured in this application.</p>
+              <p className="text-sm text-slate-600">This page cannot verify whether your database provider has backups. No backup can be created or restored here yet.</p>
+              <p className="text-sm text-slate-600">Choose a PostgreSQL provider, backup destination, retention period and budget before setting up managed backups and testing recovery to a separate database.</p>
+            </section>
+          )}
         </main>
       </div>
     </div>
@@ -485,7 +561,7 @@ function AdminDirectory({ token, admins, onRefresh }: { token: string; admins: S
 
   return (
     <>
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+      <div className="super-admin-table-scroll bg-white border border-slate-200 rounded-2xl overflow-x-auto" role="region" aria-label="College Admin accounts" tabIndex={0}>
         <table className="w-full text-left text-xs text-slate-600">
           <thead className="bg-slate-50 border-b border-slate-200 text-slate-400 uppercase font-bold">
             <tr><th className="px-4 py-3">Admin ID & Email</th><th className="px-4 py-3">College</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Actions</th></tr>
@@ -763,7 +839,7 @@ function GlobalStudentSearch({ token, context }: { token: string; context: Super
         <p role="status" className="text-sm text-slate-500 bg-white border border-slate-200 rounded-xl p-4">No students matched that search.</p>
       )}
       {results.length > 0 && (
-        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+        <div className="super-admin-table-scroll bg-white border border-slate-200 rounded-2xl overflow-x-auto shadow-sm" role="region" aria-label="Student search results" tabIndex={0}>
           <table className="w-full text-left text-xs text-slate-600">
             <thead className="bg-slate-50 border-b border-slate-200 uppercase font-bold text-slate-400">
               <tr>
@@ -911,7 +987,10 @@ function SystemFeeReports({ token, context }: { token: string; context: SuperAdm
   const [collegeId, setCollegeId] = useState("");
   const [branchId, setBranchId] = useState("");
   const [academicYear, setAcademicYear] = useState("2026-2027");
-  const [reportData, setReportData] = useState<any>(null);
+  const [report, setReport] = useState<{
+    data: FeeReportData;
+    filters: ReturnType<typeof getFeeReportFilterLabels>;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [reportError, setReportError] = useState("");
 
@@ -919,6 +998,7 @@ function SystemFeeReports({ token, context }: { token: string; context: SuperAdm
 
   const fetchReport = async (e?: FormEvent) => {
     if (e) e.preventDefault();
+    const filters = getFeeReportFilterLabels(context.colleges, collegeId, branchId, academicYear);
     setBusy(true);
     setReportError("");
     try {
@@ -935,7 +1015,7 @@ function SystemFeeReports({ token, context }: { token: string; context: SuperAdm
       if (!res.ok || !json.success) {
         throw new Error(json.error?.message || "Unable to load fee report.");
       }
-      setReportData(json.data);
+      setReport({ data: json.data, filters });
     } catch (err) {
       console.error("Failed to fetch fee report", err);
       setReportError(err instanceof Error ? err.message : "Unable to load fee report.");
@@ -949,9 +1029,9 @@ function SystemFeeReports({ token, context }: { token: string; context: SuperAdm
   }, []);
   return (
     <div className="space-y-6">
-      <div className="bg-white border border-slate-200 rounded-3xl p-6 space-y-4">
+      <div className="fee-report-controls bg-white border border-slate-200 rounded-3xl p-6 space-y-4">
         <h3 className="text-lg font-bold text-slate-900">System-Wide Financial & Fee Reports</h3>
-        <form onSubmit={fetchReport} className="grid grid-cols-1 md:grid-cols-4 gap-3">
+        <form onSubmit={fetchReport} className="grid grid-cols-1 md:grid-cols-[repeat(3,minmax(0,1fr))_auto] gap-3">
           <select
             className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:bg-white focus:outline-none"
             value={collegeId}
@@ -975,45 +1055,61 @@ function SystemFeeReports({ token, context }: { token: string; context: SuperAdm
             value={academicYear}
             onChange={e => setAcademicYear(e.target.value)}
           />
-          <button disabled={busy} className="bg-amber-500 hover:bg-amber-600 text-white font-bold py-2.5 rounded-xl text-xs transition shadow-md shadow-amber-500/20">
-            Generate Report
-          </button>
+          <div className="flex gap-2">
+            <button type="submit" disabled={busy} className="flex-1 whitespace-nowrap bg-amber-500 hover:bg-amber-600 text-white font-bold px-3 py-2.5 rounded-xl text-xs transition shadow-md shadow-amber-500/20">
+              Generate Report
+            </button>
+            {report && (
+              <button type="button" disabled={busy} onClick={() => window.print()} className="flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-slate-800 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-700 transition disabled:opacity-50">
+                <Printer size={16} /> Print
+              </button>
+            )}
+          </div>
         </form>
         {reportError && <p role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3">{reportError}</p>}
       </div>
 
-      {reportData && (
-        <div className="space-y-6">
+      {report && (
+        <div className="fee-report-print-area space-y-6">
+          <div className="fee-report-print-header">
+            <img src={nsrLogo} alt="NSR Impulse Educational Institutions" />
+            <div>
+              <h1>System-Wide Financial &amp; Fee Report</h1>
+              <p><strong>College:</strong> {report.filters.college}</p>
+              <p><strong>Branch:</strong> {report.filters.branch}</p>
+              <p><strong>Academic Year:</strong> {report.filters.academicYear}</p>
+            </div>
+          </div>
           {/* Summary Metric Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+          <div className="fee-report-summary grid grid-cols-1 md:grid-cols-5 gap-4">
             <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-1">
               <span className="text-[10px] font-bold text-slate-400 uppercase">Assigned Accounts</span>
-              <strong className="text-2xl font-bold text-slate-900 block">{reportData.summary.totalStudents}</strong>
+              <strong className="text-2xl font-bold text-slate-900 block">{report.data.summary.totalStudents}</strong>
             </div>
             <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-1">
               <span className="text-[10px] font-bold text-slate-400 uppercase">Total Fee Value</span>
-              <strong className="text-2xl font-bold text-slate-900 block">₹{formatINR(reportData.summary.totalAssignedAmount)}</strong>
+              <strong className="text-2xl font-bold text-slate-900 block">₹{formatINR(report.data.summary.totalAssignedAmount)}</strong>
             </div>
             <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-1">
               <span className="text-[10px] font-bold text-slate-400 uppercase">Book &amp; Dhobi Fee</span>
-              <strong className="text-2xl font-bold text-indigo-600 block">₹{formatINR(reportData.summary.totalBookDhobiFee)}</strong>
+              <strong className="text-2xl font-bold text-indigo-600 block">₹{formatINR(report.data.summary.totalBookDhobiFee)}</strong>
             </div>
             <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-1">
               <span className="text-[10px] font-bold text-slate-400 uppercase">Total Waivers / Discounts</span>
-              <strong className="text-2xl font-bold text-amber-600 block">₹{formatINR(reportData.summary.totalDiscountsGiven)}</strong>
+              <strong className="text-2xl font-bold text-amber-600 block">₹{formatINR(report.data.summary.totalDiscountsGiven)}</strong>
             </div>
             <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-1">
               <span className="text-[10px] font-bold text-slate-400 uppercase">Net Receivable</span>
-              <strong className="text-2xl font-bold text-emerald-600 block">₹{formatINR(reportData.summary.totalNetPayable)}</strong>
+              <strong className="text-2xl font-bold text-emerald-600 block">₹{formatINR(report.data.summary.totalNetPayable)}</strong>
             </div>
           </div>
 
           {/* Detailed Fee Records Table */}
-          <div className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-sm">
+          <div className="fee-report-table-container bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-sm">
             <div className="p-6 border-b border-slate-200">
               <h4 className="text-base font-bold text-slate-900">Student Fee Concession & Ledger Breakdown</h4>
             </div>
-            <div className="overflow-x-auto">
+            <div className="fee-report-table-scroll overflow-x-auto" role="region" aria-label="Fee report results" tabIndex={0}>
               <table className="w-full text-left text-xs text-slate-600">
                 <thead className="bg-slate-50 border-b border-slate-200 uppercase font-bold text-slate-400">
                   <tr>
@@ -1026,7 +1122,7 @@ function SystemFeeReports({ token, context }: { token: string; context: SuperAdm
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {reportData.records.map((rec: any) => (
+                  {report.data.records.map(rec => (
                     <tr key={rec.id} className="hover:bg-slate-50 transition">
                       <td className="px-4 py-3">
                         <strong className="text-slate-900 block">{rec.studentName}</strong>
@@ -1045,7 +1141,7 @@ function SystemFeeReports({ token, context }: { token: string; context: SuperAdm
                       <td className="px-4 py-3 text-right font-mono font-bold text-slate-900">₹{formatINR(rec.netPayable)}</td>
                     </tr>
                   ))}
-                  {reportData.records.length === 0 && (
+                  {report.data.records.length === 0 && (
                     <tr>
                       <td colSpan={6} className="px-4 py-8 text-center text-slate-400">No fee records found for the selected filters.</td>
                     </tr>
@@ -1362,7 +1458,7 @@ function StudentFeeGovernance({ token, context, onRefresh }: { token: string; co
                       ["Pocket Money", selectedFeeAssignment.pocketMoneyAmount],
                       ["Fixed Deposit", selectedFeeAssignment.fixedDeposit],
                     ].map(([label, amount]) => (
-                      <label key={label} className="space-y-1 font-semibold text-slate-600">
+                      <label key={label} className="flex flex-col gap-1 font-semibold text-slate-600">
                         {label} (₹)
                         <input readOnly value={formatINR(Number(amount ?? 0))} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-slate-800" />
                       </label>

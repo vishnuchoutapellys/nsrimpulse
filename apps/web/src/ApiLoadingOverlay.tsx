@@ -45,10 +45,21 @@ function emitChange() {
   for (const listener of getState().listeners) listener();
 }
 
-function isApiRequest(input: RequestInfo | URL): boolean {
+function shouldTrackRequest(input: RequestInfo | URL, init?: RequestInit): boolean {
   const value = input instanceof Request ? input.url : String(input);
   try {
-    return new URL(value, window.location.origin).pathname.startsWith('/api/');
+    const path = new URL(value, window.location.origin).pathname.toLowerCase();
+    if (!path.startsWith('/api/')) return false;
+    const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+    if (method !== 'GET') return true;
+    return ![
+      '/api/v1/auth/session',
+      '/api/v1/admin/session',
+      '/api/v1/super-admin/session',
+      '/api/v1/admin/context',
+      '/api/v1/super-admin/context',
+      '/api/v1/public/metadata',
+    ].includes(path);
   } catch {
     return false;
   }
@@ -82,6 +93,8 @@ export function getApiLoadingMessage(input: RequestInfo | URL, init?: RequestIni
   if (path.includes('/students/search')) return 'Searching student records';
   if (/\/admin\/students\/[^/]+$/.test(path) && method === 'GET') return 'Loading the student record';
   if (path.endsWith('/admin/students') && method === 'POST') return 'Creating the student account';
+  if (path.endsWith('/super-admin/overview')) return 'Loading the Super Admin overview';
+  if (path.endsWith('/super-admin/audit-logs')) return 'Loading audit logs';
   if (path.includes('/super-admin/context')) return 'Loading the Super Admin workspace';
   if (path.includes('/admin/context')) return 'Loading the College Admin workspace';
   if (path.includes('/super-admin/admins')) return method === 'GET' ? 'Loading College Admin accounts' : 'Creating the College Admin account';
@@ -130,7 +143,7 @@ export function installApiLoadingTracker() {
   const originalFetch = window.fetch.bind(window);
 
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (!isApiRequest(input)) return originalFetch(input, init);
+    if (!shouldTrackRequest(input, init)) return originalFetch(input, init);
     const requestId = beginRequest(input, init);
     try {
       return await originalFetch(input, init);
@@ -153,6 +166,15 @@ function getSnapshot() {
 function getMessageSnapshot() {
   const messages = Array.from(getState().visibleMessages.values());
   return messages.at(-1) ?? DEFAULT_LOADING_MESSAGE;
+}
+
+export function PageLoading({ message }: { message: string }) {
+  return (
+    <main className="api-page-loading" role="status" aria-live="polite">
+      <div className="api-loading-spinner" aria-hidden="true" />
+      <p className="api-loading-text">{message}</p>
+    </main>
+  );
 }
 
 export function ApiLoadingOverlay() {
