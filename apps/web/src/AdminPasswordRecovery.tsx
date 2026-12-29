@@ -65,14 +65,16 @@ export function AdminPasswordRecovery({ role, onBack }: Props) {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className={`text-2xl font-bold ${dark ? "text-white" : "text-slate-900"}`}>Reset password</h1>
-        <p className={`mt-2 text-sm ${dark ? "text-slate-400" : "text-slate-500"}`}>
-          {step === "request" ? "Enter your Admin ID or registered email." : step === "verify" ? "Enter the six-digit verification code." : "Choose a new password."}
-        </p>
+      <div className="auth-recovery-instructions space-y-2">
+        <div>
+          <h1 className={`text-2xl font-bold ${dark ? "text-white" : "text-slate-900"}`}>Reset password</h1>
+          <p className={`mt-2 text-sm ${dark ? "text-slate-400" : "text-slate-500"}`}>
+            {step === "request" ? "Enter your Admin ID or registered email." : step === "verify" ? "Enter the six-digit verification code." : "Choose a new password."}
+          </p>
+        </div>
+        {message && <p role="status" className={`text-sm ${dark ? "text-slate-300" : "text-slate-600"}`}>{message}</p>}
+        {step === "verify" && <p className={`text-xs ${dark ? "text-slate-400" : "text-slate-500"}`}>Wait at least one minute before requesting another code.</p>}
       </div>
-      {message && <p role="status" className={`text-sm ${dark ? "text-slate-300" : "text-slate-600"}`}>{message}</p>}
-      {step === "verify" && <p className={`text-xs ${dark ? "text-slate-400" : "text-slate-500"}`}>Wait at least one minute before requesting another code.</p>}
       <form onSubmit={submit} className="space-y-4">
         {step === "request" && <label className={labelClass}>Admin ID or registered email
           <input className={inputClass} name="identifier" placeholder="Enter your Admin ID or email" autoComplete="username" maxLength={254} required />

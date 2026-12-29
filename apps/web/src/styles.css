@@ -254,6 +254,11 @@
     line-height: 1.65;
 }
 
+.auth-recovery-instructions p,
+.auth-page .auth-recovery-instructions p {
+    line-height: 1.45;
+}
+
 .public-site p[class~="text-xs"],
 .public-site li[class~="text-xs"],
 .auth-page p[class~="text-xs"],

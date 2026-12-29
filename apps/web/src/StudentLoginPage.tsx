@@ -383,7 +383,7 @@ export function StudentLoginPage({ onBack, onAdminLogin, onAuthenticated }: { on
             </button>
           )}
 
-          <div className="flex flex-col gap-1">
+          <div className={`flex flex-col gap-1 ${mode === 'signin' && (step === 'forgot' || step === 'verify' || step === 'reset') ? 'auth-recovery-instructions' : ''}`}>
             <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
               {mode === 'register' ? (
                 <>Create <span className="text-amber-400 italic font-normal">Account.</span></>
