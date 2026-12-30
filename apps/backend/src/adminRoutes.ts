@@ -10,11 +10,13 @@ import { studentIdSchema } from './studentAuth.js';
 import { allocateScholarNumber } from './scholarNumber.js';
 import { auditReportQuerySchema, getAuditReport } from './auditReports.js';
 import { adminCredentialMatches, adminCredentialVersion } from './adminSession.js';
+import { createDatabaseBackup, DatabaseBackupError } from './databaseBackup.js';
 
 type AdminClaims = { userId: string; adminId: string; role: 'COLLEGE_ADMIN'; credentialVersion?: string };
 type SuperAdminClaims = { userId: string; adminId: string; role: 'SUPER_ADMIN'; credentialVersion?: string };
 type AdminRequest = Request & { admin?: AdminClaims };
 type SuperAdminRequest = Request & { superAdmin?: SuperAdminClaims };
+let backupInProgress = false;
 
 const loginSchema = z.object({ adminId: z.string().trim().min(8).max(40), password: z.string().min(8).max(128) });
 const superAdminLoginSchema = loginSchema;
@@ -898,6 +900,41 @@ export function createSuperAdminRouter(prisma: PrismaClient) {
 
   router.get('/session', (req: SuperAdminRequest, res) => {
     return res.json({ success: true, data: { adminId: req.superAdmin!.adminId }, message: 'Super Admin session verified' });
+  });
+
+  router.post('/database-backup', async (req: SuperAdminRequest, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    if (process.env.DATABASE_BACKUP_ENABLED !== 'true' || process.env.VERCEL === '1' || process.env.NODE_ENV === 'production') {
+      return res.status(503).json({ success: false, error: { code: 'BACKUP_UNAVAILABLE', message: 'Database backup is not configured for this server.' } });
+    }
+    if (backupInProgress) return res.status(429).json({ success: false, error: { code: 'BACKUP_BUSY', message: 'A backup is already in progress. Please try again.' } });
+    backupInProgress = true;
+    const controller = new AbortController();
+    const cancel = () => { if (!res.writableEnded) controller.abort(); };
+    res.once('close', cancel);
+    try {
+      await prisma.auditLog.create({ data: { userId: req.superAdmin!.userId, action: 'DATABASE_BACKUP_REQUESTED', entity: 'Database', entityId: 'configured-database', ipAddress: req.ip } });
+      const backup = await createDatabaseBackup(process.env.DATABASE_URL, process.env.DATABASE_BACKUP_PG_DUMP, controller.signal);
+      if (controller.signal.aborted) return;
+      res.set({
+        'Content-Type': 'application/octet-stream',
+        'Content-Disposition': `attachment; filename="nsrimpulse-${new Date().toISOString().slice(0, 10)}.backup"`,
+        'Content-Length': String(backup.length),
+        'X-Content-Type-Options': 'nosniff',
+      });
+      return res.send(backup);
+    } catch (error) {
+      if (!(error instanceof DatabaseBackupError)) return next(error);
+      if (error.code === 'CANCELLED') return;
+      console.error(`Database backup failed: ${error.code}`);
+      const message = error.code === 'TOO_LARGE'
+        ? 'The backup exceeds the 3 MB local download limit. Use a provider backup or pg_dump instead.'
+        : 'Unable to create the database backup. Check the server configuration and logs.';
+      return res.status(error.code === 'TOO_LARGE' ? 413 : 503).json({ success: false, error: { code: `BACKUP_${error.code}`, message } });
+    } finally {
+      res.removeListener('close', cancel);
+      backupInProgress = false;
+    }
   });
 
   router.get('/audit-logs', async (req, res, next) => {

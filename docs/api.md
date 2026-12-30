@@ -1,6 +1,6 @@
 # API contract
 
-All endpoints use `/api/v1` and return `{ success, data, message }` on success or `{ success: false, error: { code, message, details } }` on failure. Request validation uses Zod; unexpected server errors are logged server-side and returned as a generic `INTERNAL_ERROR`.
+All endpoints use `/api/v1` and return `{ success, data, message }` on success or `{ success: false, error: { code, message, details } }` on failure, except the database backup endpoint, which returns a binary download on success. Request validation uses Zod; unexpected server errors are logged server-side and returned as a generic `INTERNAL_ERROR`.
 
 The same CORS policy handles preflight and normal requests. It permits the configured `WEB_ORIGIN`, NSR production domains, and supported local development origins; other browser origins are rejected.
 
@@ -38,6 +38,7 @@ The same CORS policy handles preflight and normal requests. It permits the confi
 | POST | `/api/v1/admin/students/:studentUid/certificates/issue` | College Admin JWT; student must belong to the admin's college; audits TC or Bonafide/Conduct generation and returns current outstanding fees |
 | GET | `/api/v1/super-admin/context` | Super Admin JWT; includes colleges, locations, and College Admin account statuses |
 | GET | `/api/v1/super-admin/session` | Super Admin JWT; validates the current account and role |
+| POST | `/api/v1/super-admin/database-backup` | Super Admin JWT; configured local backend only, returns a PostgreSQL custom-format backup up to 3 MiB |
 | GET | `/api/v1/super-admin/audit-logs` | Super Admin JWT; paginated recorded audit events with optional studentUid, adminId, collegeId, branchId, from, to and action filters |
 | GET | `/api/v1/super-admin/students/search` | Super Admin JWT; cross-college student directory with optional college/branch filters |
 | PUT | `/api/v1/super-admin/students/:id` | Super Admin JWT; updates student record and may correct the assigned course fee |

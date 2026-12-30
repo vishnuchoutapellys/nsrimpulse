@@ -14,7 +14,11 @@ The `20261215150000_scholar_number_allocation` migration adds a persistent Schol
 
 ## Backups
 
-The Super Admin Database Backup page is informational only: this application has no backup integration and cannot verify existing provider backups. It does not create, download, or restore a backup. Confirm the production PostgreSQL provider, recovery objectives, storage destination, retention, access controls, and budget before enabling provider-managed backups or point-in-time recovery. A database backup does not automatically include externally stored files or provider configuration.
+The Super Admin Database Backup page can create a manual PostgreSQL custom-format download in a configured local backend. It is disabled by default and deliberately unavailable on Vercel and when `NODE_ENV=production`; it does not create scheduled backups or verify provider backups. The compressed download is limited to 3 MiB and 120 seconds. It contains sensitive account, student and financial data: keep it encrypted, access-restricted, and off shared devices. It excludes external files, provider configuration, and cluster-wide roles and tablespaces.
+
+For local use, install a `pg_dump` version at least as new as the PostgreSQL server, set `DATABASE_BACKUP_ENABLED=true` and `DATABASE_BACKUP_PG_DUMP` to the executable's absolute path in the backend's private environment, then restart the backend. The download uses the backend's `DATABASE_URL`; confirm the target database before use. `pg_dump` needs a direct connection and permission to read all included data. Only an authenticated Super Admin can request a backup, and each attempt is audited. Never put connection strings or passwords in command arguments or logs.
+
+For production, confirm the PostgreSQL provider, backup destination, retention, access controls, and budget before enabling provider-managed backups or point-in-time recovery. Do not rely on the local-only download as a production backup solution.
 
 After provider setup, document and regularly test recovery into a separate isolated database; verify the restored schema and representative records without exposing personal data. Keep any independent backups encrypted and access-restricted. Do not restore over production without explicit authorization and a documented recovery plan.
 

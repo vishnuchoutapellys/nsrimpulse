@@ -379,17 +379,65 @@ function SuperAdminWorkspace({
           {view === "fees" && <StudentFeeGovernance token={token} context={context} onRefresh={loadContext} />}
           {view === "reports" && <SystemFeeReports token={token} context={context} />}
           {view === "audit" && <AuditLogs token={token} colleges={context.colleges} />}
-          {view === "backup" && (
-            <section className="bg-white border border-slate-200 rounded-3xl p-6 space-y-3">
-              <h2 className="text-lg font-bold text-slate-900">Database Backup</h2>
-              <p className="text-sm font-semibold text-amber-700">Backup integration is not configured in this application.</p>
-              <p className="text-sm text-slate-600">This page cannot verify whether your database provider has backups. No backup can be created or restored here yet.</p>
-              <p className="text-sm text-slate-600">Choose a PostgreSQL provider, backup destination, retention period and budget before setting up managed backups and testing recovery to a separate database.</p>
-            </section>
-          )}
+          {view === "backup" && <DatabaseBackup token={token} />}
         </main>
       </div>
     </div>
+  );
+}
+
+function DatabaseBackup({ token }: { token: string }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  async function downloadBackup() {
+    setBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      const response = await fetch(`${apiBase}/api/v1/super-admin/database-backup`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        if (response.headers.get("content-type")?.includes("application/json")) {
+          const result = await response.json() as { error?: { message?: string } };
+          throw new Error(result.error?.message ?? "Unable to create the database backup.");
+        }
+        throw new Error(`Unable to create the database backup (HTTP ${response.status}).`);
+      }
+      const blob = await response.blob();
+      if (blob.size < 5 || await blob.slice(0, 5).text() !== "PGDMP") throw new Error("The backup response is invalid. Please try again.");
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `nsrimpulse-${new Date().toISOString().slice(0, 10)}.backup`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      setMessage("Backup download started. Store the file securely.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Unable to create the database backup.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="bg-white border border-slate-200 rounded-3xl p-6 space-y-3">
+      <h2 className="text-lg font-bold text-slate-900">Database Backup</h2>
+      <p className="text-sm text-slate-600">Download a PostgreSQL backup of the database configured on this server. The file contains sensitive information; store it securely.</p>
+      <p className="text-sm font-semibold text-amber-700">Local use only when configured. Vercel downloads and automatic backups are not configured. Local downloads are limited to 3 MB.</p>
+      <button type="button" onClick={() => void downloadBackup()} disabled={busy} className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-white hover:bg-amber-600 disabled:opacity-50">
+        <Download size={16} /> {busy ? "Creating backup..." : "Download backup"}
+      </button>
+      {message && <p role="status" className="text-sm text-green-700">{message}</p>}
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      <p className="text-xs text-slate-500">Test recovery in a separate database. This download does not include external files or provider configuration.</p>
+    </section>
   );
 }
 
